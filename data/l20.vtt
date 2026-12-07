@@ -1,0 +1,1361 @@
+WEBVTT
+
+1
+00:00:03.250 --> 00:00:07.224
+Every time a chatbot writes a word, it runs the whole network
+
+2
+00:00:07.224 --> 00:00:07.875
+once more.
+
+3
+00:00:07.875 --> 00:00:11.656
+A naive version re-reads everything written so far,
+
+4
+00:00:11.656 --> 00:00:13.280
+just to add one word.
+
+5
+00:00:13.650 --> 00:00:16.312
+So each new word costs more than the last.
+
+6
+00:00:16.312 --> 00:00:19.966
+It's one reason output tokens are priced higher than input
+
+7
+00:00:19.966 --> 00:00:23.179
+tokens, and it's the first problem we'll fix today,
+
+8
+00:00:23.179 --> 00:00:24.376
+with the KV cache.
+
+9
+00:00:24.650 --> 00:00:26.650
+Problem two is size.
+
+10
+00:00:26.650 --> 00:00:31.935
+Fully fine-tuning an 8-billion-parameter model needs about 128
+
+11
+00:00:31.935 --> 00:00:32.788
+gigabytes.
+
+12
+00:00:32.788 --> 00:00:34.608
+LoRA needs about 32.
+
+13
+00:00:34.883 --> 00:00:38.430
+The plan: pretraining, generation and its cost,
+
+14
+00:00:38.430 --> 00:00:43.017
+the training bill, then LoRA, quantization and the KV cache.
+
+15
+00:00:45.783 --> 00:00:47.408
+How do we train a Transformer?
+
+16
+00:00:47.408 --> 00:00:51.495
+Start with the data: a huge pile of text from the web,
+
+17
+00:00:51.495 --> 00:00:54.349
+Wikipedia, social media and messages.
+
+18
+00:00:54.617 --> 00:00:57.552
+A tokenizer cuts the text into tokens,
+
+19
+00:00:57.552 --> 00:01:00.179
+and each token gets an integer ID.
+
+20
+00:01:00.179 --> 00:01:05.415
+On the slide, a 92-character sentence becomes 16 tokens.
+
+21
+00:01:05.683 --> 00:01:09.141
+Chop the long stream of IDs into sequences,
+
+22
+00:01:09.141 --> 00:01:12.357
+and that's the dataset: x one up to x N,
+
+23
+00:01:12.357 --> 00:01:14.657
+each one a row of token IDs.
+
+24
+00:01:15.417 --> 00:01:16.342
+Now the trick.
+
+25
+00:01:16.342 --> 00:01:19.054
+Take the text every effort moves you.
+
+26
+00:01:19.054 --> 00:01:21.799
+The inputs are the first three tokens.
+
+27
+00:01:22.050 --> 00:01:26.192
+The targets are the same text shifted left by one token:
+
+28
+00:01:26.192 --> 00:01:27.450
+effort moves you.
+
+29
+00:01:27.450 --> 00:01:31.672
+So at every position, the right answer is simply the next token.
+
+30
+00:01:31.950 --> 00:01:35.302
+That's why pretraining is called self-supervised:
+
+31
+00:01:35.302 --> 00:01:36.940
+the text labels itself.
+
+32
+00:01:37.717 --> 00:01:38.642
+Shapes.
+
+33
+00:01:38.642 --> 00:01:42.842
+inputs is B by L: B sequences of L tokens,
+
+34
+00:01:42.842 --> 00:01:44.099
+here 2 by 3.
+
+35
+00:01:44.350 --> 00:01:48.172
+The model returns logits, B by L by vocabulary size:
+
+36
+00:01:48.172 --> 00:01:52.340
+a score for every possible next token at every position.
+
+37
+00:01:52.617 --> 00:01:56.655
+The targets are B by L again, one correct next token per
+
+38
+00:01:56.655 --> 00:01:57.304
+position.
+
+39
+00:01:57.304 --> 00:02:01.111
+We flatten both and compute a cross-entropy loss.
+
+40
+00:02:01.883 --> 00:02:04.971
+Take one position: after every effort,
+
+41
+00:02:04.971 --> 00:02:06.271
+what comes next?
+
+42
+00:02:06.271 --> 00:02:09.801
+Softmax turns the scores into probabilities.
+
+43
+00:02:10.083 --> 00:02:14.460
+Cross-entropy is minus the sum over the vocabulary of y times
+
+44
+00:02:14.460 --> 00:02:18.908
+log y-hat, where y is the true next token as a one-hot vector.
+
+45
+00:02:18.908 --> 00:02:21.217
+Every term with a zero drops out.
+
+46
+00:02:21.483 --> 00:02:25.919
+What's left is minus the log of the probability the model gave
+
+47
+00:02:25.919 --> 00:02:27.481
+to the correct token.
+
+48
+00:02:27.750 --> 00:02:31.277
+Give the right token probability 0.6,
+
+49
+00:02:31.277 --> 00:02:33.850
+and the loss is about 0.51.
+
+50
+00:02:33.850 --> 00:02:38.212
+Give it only 0.05, and the loss is about 3.
+
+51
+00:02:38.983 --> 00:02:42.198
+Average over every position of every sequence:
+
+52
+00:02:42.198 --> 00:02:46.531
+that's the pretraining loss, the mean negative log-probability
+
+53
+00:02:46.531 --> 00:02:47.909
+of each next token.
+
+54
+00:02:48.183 --> 00:02:51.777
+Thanks to the causal mask, one forward pass gives all L
+
+55
+00:02:51.777 --> 00:02:53.083
+predictions at once.
+
+56
+00:02:53.083 --> 00:02:55.981
+Then call backward and take a gradient step.
+
+57
+00:02:58.750 --> 00:03:02.789
+To get text out of a trained model, slide nine walks through
+
+58
+00:03:02.789 --> 00:03:06.140
+minGPT's generate function: four steps in a loop.
+
+59
+00:03:06.417 --> 00:03:09.452
+Step one: run the model on the current sequence,
+
+60
+00:03:09.452 --> 00:03:12.361
+and keep only the logits at the last position,
+
+61
+00:03:12.361 --> 00:03:13.999
+divided by a temperature.
+
+62
+00:03:14.250 --> 00:03:17.957
+Step two: optionally keep only the top k scores,
+
+63
+00:03:17.957 --> 00:03:22.669
+setting the rest to minus infinity, then apply softmax to get
+
+64
+00:03:22.669 --> 00:03:23.800
+probabilities.
+
+65
+00:03:24.083 --> 00:03:28.095
+Step three: either sample a token from those probabilities,
+
+66
+00:03:28.095 --> 00:03:31.358
+or, with sampling off, take the most likely one.
+
+67
+00:03:31.358 --> 00:03:35.049
+Step four: append it to the sequence and go around again.
+
+68
+00:03:35.317 --> 00:03:38.040
+The slide doesn't explain the temperature,
+
+69
+00:03:38.040 --> 00:03:42.191
+so here's the standard picture: each probability is proportional
+
+70
+00:03:42.191 --> 00:03:44.003
+to e to the logit over tau.
+
+71
+00:03:44.283 --> 00:03:47.113
+Small tau sharpens it toward the top token,
+
+72
+00:03:47.113 --> 00:03:48.758
+which is greedy decoding.
+
+73
+00:03:48.758 --> 00:03:52.369
+Large tau flattens it, and the text gets more random.
+
+74
+00:03:52.650 --> 00:03:55.911
+Notice: one full forward pass per new token,
+
+75
+00:03:55.911 --> 00:03:57.837
+each waiting for the last.
+
+76
+00:03:57.837 --> 00:03:59.656
+That's our next cost question.
+
+77
+00:04:02.417 --> 00:04:07.267
+Slide ten asks the cost of feeding in a sequence of length L,
+
+78
+00:04:07.267 --> 00:04:09.017
+and of generating one.
+
+79
+00:04:09.017 --> 00:04:11.127
+These are standard derivations.
+
+80
+00:04:11.783 --> 00:04:15.837
+Per layer, every token goes through d by d matrices for the
+
+81
+00:04:15.837 --> 00:04:18.378
+projections and the feed-forward net:
+
+82
+00:04:18.378 --> 00:04:20.157
+that's order L d squared.
+
+83
+00:04:20.417 --> 00:04:23.338
+Attention compares every pair of tokens,
+
+84
+00:04:23.338 --> 00:04:26.916
+L squared scores, each a dot product of length d:
+
+85
+00:04:26.916 --> 00:04:28.791
+that's order L squared d.
+
+86
+00:04:29.050 --> 00:04:33.168
+Multiply by the number of layers, and add L d V for the final
+
+87
+00:04:33.168 --> 00:04:35.800
+layer that scores the whole vocabulary.
+
+88
+00:04:35.800 --> 00:04:38.504
+And all positions are computed in parallel.
+
+89
+00:04:39.283 --> 00:04:41.967
+That answers slide eight's cloud too:
+
+90
+00:04:41.967 --> 00:04:45.521
+an RNN does less work, but in L sequential steps.
+
+91
+00:04:45.521 --> 00:04:48.173
+The Transformer does more, all at once,
+
+92
+00:04:48.173 --> 00:04:49.601
+so it trains faster.
+
+93
+00:04:50.783 --> 00:04:51.833
+Question two.
+
+94
+00:04:51.833 --> 00:04:55.546
+Generation makes one token per forward pass,
+
+95
+00:04:55.546 --> 00:05:00.861
+and a naive loop, like minGPT's, re-runs the whole prefix every
+
+96
+00:05:00.861 --> 00:05:01.341
+time.
+
+97
+00:05:01.617 --> 00:05:04.744
+At step t that's a full pass over t tokens:
+
+98
+00:05:04.744 --> 00:05:08.017
+order t squared d plus t d squared per layer.
+
+99
+00:05:08.017 --> 00:05:11.071
+Each step's attention grid is bigger than the last.
+
+100
+00:05:11.350 --> 00:05:15.923
+Summed up to L, t squared gives about L cubed over three:
+
+101
+00:05:15.923 --> 00:05:19.213
+order L cubed d plus L squared d squared.
+
+102
+00:05:19.213 --> 00:05:20.612
+Cubic in the length.
+
+103
+00:05:21.383 --> 00:05:24.096
+You can see this in real prices on slide eleven.
+
+104
+00:05:24.096 --> 00:05:28.503
+Output tokens cost about five times as much as input tokens:
+
+105
+00:05:28.503 --> 00:05:31.869
+for example 10 dollars versus 50 per million.
+
+106
+00:05:32.150 --> 00:05:33.888
+The slide doesn't say why.
+
+107
+00:05:33.888 --> 00:05:37.584
+The standard reason: your prompt goes through in one parallel
+
+108
+00:05:37.584 --> 00:05:41.100
+pass, but the output needs one sequential pass per token.
+
+109
+00:05:43.850 --> 00:05:45.688
+Slide twelve's big picture.
+
+110
+00:05:45.688 --> 00:05:47.700
+Stage one builds the model.
+
+111
+00:05:47.700 --> 00:05:50.851
+Stage two pretrains it on unlabeled text,
+
+112
+00:05:50.851 --> 00:05:52.920
+giving a foundation model.
+
+113
+00:05:53.183 --> 00:05:55.308
+Stage three fine-tunes it.
+
+114
+00:05:55.308 --> 00:05:57.679
+With class labels you get a classifier;
+
+115
+00:05:57.679 --> 00:06:01.143
+with an instruction dataset you get a personal assistant,
+
+116
+00:06:01.143 --> 00:06:01.989
+a chat model.
+
+117
+00:06:02.750 --> 00:06:04.263
+Can you afford pretraining?
+
+118
+00:06:04.263 --> 00:06:07.448
+In 32-bit floats a parameter is 4 bytes,
+
+119
+00:06:07.448 --> 00:06:12.147
+so an eight-billion-parameter model is 32 gigabytes just to
+
+120
+00:06:12.147 --> 00:06:12.684
+store.
+
+121
+00:06:12.950 --> 00:06:16.147
+Adam training keeps four copies: weights,
+
+122
+00:06:16.147 --> 00:06:18.175
+gradients and two moments.
+
+123
+00:06:18.175 --> 00:06:21.876
+That's 128 gigabytes, before activations.
+
+124
+00:06:22.150 --> 00:06:25.340
+An A100 GPU holds 40 or 80 gigabytes,
+
+125
+00:06:25.340 --> 00:06:30.572
+so the slide says roughly three to four GPUs for this model.
+
+126
+00:06:31.350 --> 00:06:37.399
+Reflection AI's 501-billion-parameter Beam needs about 8,000
+
+127
+00:06:37.399 --> 00:06:40.684
+gigabytes: roughly 28 B300 GPUs.
+
+128
+00:06:40.950 --> 00:06:41.850
+Then time.
+
+129
+00:06:41.850 --> 00:06:45.954
+The slides' rule of thumb is about twenty training tokens per
+
+130
+00:06:45.954 --> 00:06:48.847
+parameter, so for eight billion parameters,
+
+131
+00:06:48.847 --> 00:06:50.188
+160 billion tokens.
+
+132
+00:06:50.450 --> 00:06:56.584
+Eight A100s take about 119 days: some 22,000 GPU-hours,
+
+133
+00:06:56.584 --> 00:06:59.038
+around 11,000 dollars.
+
+134
+00:06:59.038 --> 00:07:00.384
+For the small model.
+
+135
+00:07:01.150 --> 00:07:04.075
+Hence the puzzled face on slide fifteen.
+
+136
+00:07:04.075 --> 00:07:08.210
+Most of us fine-tune someone else's foundation model instead,
+
+137
+00:07:08.210 --> 00:07:10.700
+and LoRA makes even that affordable.
+
+138
+00:07:13.483 --> 00:07:15.108
+Where do the parameters live?
+
+139
+00:07:15.108 --> 00:07:18.492
+Mostly in matrix multiplications: the query,
+
+140
+00:07:18.492 --> 00:07:22.769
+key and value matrices, and the fully connected layers.
+
+141
+00:07:23.050 --> 00:07:26.666
+The slide's thought: if we could make these matrix products
+
+142
+00:07:26.666 --> 00:07:28.208
+cheaper, we'd save cost.
+
+143
+00:07:28.983 --> 00:07:32.833
+Slide eighteen's first idea: low-rank approximation.
+
+144
+00:07:32.833 --> 00:07:36.599
+Write the d by k matrix W as a thin B,
+
+145
+00:07:36.599 --> 00:07:39.733
+d by r, times a wide A, r by k.
+
+146
+00:07:39.983 --> 00:07:44.494
+Parameters drop from d k to r times d plus k:
+
+147
+00:07:44.494 --> 00:07:50.565
+for 4096 and rank 8, from 16.8 million to about 65 thousand.
+
+148
+00:07:50.817 --> 00:07:54.629
+But the slide warns: most network weights aren't low-rank.
+
+149
+00:07:54.629 --> 00:07:56.904
+Their singular values are spread out,
+
+150
+00:07:56.904 --> 00:07:59.167
+so the top eight keep only a little.
+
+151
+00:07:59.917 --> 00:08:04.254
+LoRA, from Hu and others in 2021, flips the assumption.
+
+152
+00:08:04.254 --> 00:08:06.761
+Don't hope that W itself is low-rank;
+
+153
+00:08:06.761 --> 00:08:10.619
+hope that the change fine-tuning makes to W is low-rank.
+
+154
+00:08:11.383 --> 00:08:14.146
+Slide nineteen puts the two side by side.
+
+155
+00:08:14.146 --> 00:08:17.339
+Standard fine-tuning trains W itself:
+
+156
+00:08:17.339 --> 00:08:21.461
+h equals W x, and all d times k numbers change.
+
+157
+00:08:21.717 --> 00:08:24.817
+LoRA freezes W and adds a side path.
+
+158
+00:08:24.817 --> 00:08:27.987
+x goes through A, down to just r numbers,
+
+159
+00:08:27.987 --> 00:08:30.229
+then through B, back up to d.
+
+160
+00:08:30.229 --> 00:08:32.419
+The two paths are added together.
+
+161
+00:08:32.683 --> 00:08:36.021
+So h equals W x plus B A x.
+
+162
+00:08:36.021 --> 00:08:41.426
+The update is delta W equals B A, with r much smaller than d or
+
+163
+00:08:41.426 --> 00:08:44.225
+k, and only A and B are trained.
+
+164
+00:08:44.483 --> 00:08:48.025
+From the LoRA paper, not the slide: B starts at zero,
+
+165
+00:08:48.025 --> 00:08:51.433
+so training starts exactly at the pretrained model.
+
+166
+00:08:51.433 --> 00:08:55.761
+PEFT also scales the side path by alpha over r.
+
+167
+00:08:56.517 --> 00:08:57.992
+Where do the adapters go?
+
+168
+00:08:57.992 --> 00:09:02.629
+Slide twenty-two adds them to the query and value projections in
+
+169
+00:09:02.629 --> 00:09:06.595
+attention; the key matrix is left alone in the figure.
+
+170
+00:09:06.850 --> 00:09:09.993
+They can also go on both layers of the MLP,
+
+171
+00:09:09.993 --> 00:09:11.163
+around the ReLU.
+
+172
+00:09:11.163 --> 00:09:15.464
+Every green box is a small B times A next to a frozen matrix.
+
+173
+00:09:18.217 --> 00:09:21.621
+Slides twenty and twenty-one ask for LoRA's inference and
+
+174
+00:09:21.621 --> 00:09:22.517
+training costs.
+
+175
+00:09:22.517 --> 00:09:24.143
+Here are the standard answers.
+
+176
+00:09:24.917 --> 00:09:29.819
+Trainable parameters per matrix: d k for full fine-tuning,
+
+177
+00:09:29.819 --> 00:09:32.017
+r times d plus k for LoRA.
+
+178
+00:09:32.017 --> 00:09:35.595
+Each little cell here is about sixteen thousand weights.
+
+179
+00:09:35.850 --> 00:09:41.876
+At r equals 8, LoRA trains four cells out of 1,024:
+
+180
+00:09:41.876 --> 00:09:43.413
+0.39 percent.
+
+181
+00:09:43.413 --> 00:09:46.456
+Even at 64, about 3 percent.
+
+182
+00:09:47.817 --> 00:09:49.129
+Inference first.
+
+183
+00:09:49.129 --> 00:09:53.299
+After training, merge the adapter into the weight:
+
+184
+00:09:53.299 --> 00:09:55.467
+W prime equals W plus B A.
+
+185
+00:09:55.467 --> 00:09:58.135
+That's a one-time cost of d k r.
+
+186
+00:09:58.417 --> 00:10:03.379
+After that, every token costs d k, exactly like the base model.
+
+187
+00:10:03.379 --> 00:10:06.407
+LoRA adds zero inference latency.
+
+188
+00:10:07.083 --> 00:10:10.200
+Unmerged, you pay for two thin products,
+
+189
+00:10:10.200 --> 00:10:15.108
+A x and then B times that: an extra r times d plus k per token.
+
+190
+00:10:15.108 --> 00:10:17.521
+Tiny, and you never form B A.
+
+191
+00:10:17.783 --> 00:10:21.275
+Memory at inference is the base model plus tiny adapters,
+
+192
+00:10:21.275 --> 00:10:25.072
+so you can keep one adapter per task and swap them on a single
+
+193
+00:10:25.072 --> 00:10:25.797
+base model.
+
+194
+00:10:26.550 --> 00:10:27.713
+Training compute.
+
+195
+00:10:27.713 --> 00:10:32.089
+The forward and backward passes still go through the frozen W,
+
+196
+00:10:32.089 --> 00:10:35.956
+because the gradient must flow back to earlier layers.
+
+197
+00:10:36.217 --> 00:10:40.035
+What LoRA saves is the gradient with respect to W and its
+
+198
+00:10:40.035 --> 00:10:43.117
+optimizer update: roughly a third of the work.
+
+199
+00:10:43.117 --> 00:10:45.815
+The big win is somewhere else: memory.
+
+200
+00:10:46.583 --> 00:10:49.485
+Full fine-tuning keeps four copies of d k:
+
+201
+00:10:49.485 --> 00:10:53.008
+the weights, their gradients, and two Adam moments.
+
+202
+00:10:53.008 --> 00:10:57.230
+LoRA keeps one frozen copy, plus four copies of the tiny
+
+203
+00:10:57.230 --> 00:10:57.957
+adapters.
+
+204
+00:10:58.217 --> 00:11:03.608
+Slide twenty-three's table: Qwen3 8B drops from 128 gigabytes to
+
+205
+00:11:03.608 --> 00:11:07.623
+about 32; Beam from about 8,000 to about 2,000.
+
+206
+00:11:08.117 --> 00:11:11.232
+So LoRA saves about four times, and no more:
+
+207
+00:11:11.232 --> 00:11:14.418
+you still have to hold the frozen base model,
+
+208
+00:11:14.418 --> 00:11:16.179
+as the PEFT slide warns.
+
+209
+00:11:16.950 --> 00:11:19.550
+With the PEFT library it's a few lines.
+
+210
+00:11:19.550 --> 00:11:25.631
+For Qwen 2.5 3B, only 0.12 percent of the parameters are
+
+211
+00:11:25.631 --> 00:11:26.548
+trained.
+
+212
+00:11:43.917 --> 00:11:49.184
+A predicted question on LoRA: a 4096 by 4096 layer,
+
+213
+00:11:49.184 --> 00:11:51.835
+rank 8, four short parts.
+
+214
+00:11:52.917 --> 00:11:58.667
+Part a. Full: 4096 squared, about 16.8 million.
+
+215
+00:11:58.667 --> 00:12:03.804
+LoRA: 8 times 8192, about 65 thousand.
+
+216
+00:12:03.804 --> 00:12:06.595
+That's 0.39 percent.
+
+217
+00:12:06.850 --> 00:12:11.149
+Part b. Full training with Adam keeps four copies,
+
+218
+00:12:11.149 --> 00:12:13.212
+about 67 million values.
+
+219
+00:12:13.212 --> 00:12:18.745
+LoRA: the frozen 16.8 million plus four copies of the adapters,
+
+220
+00:12:18.745 --> 00:12:20.288
+about 17 million.
+
+221
+00:12:20.550 --> 00:12:24.695
+That's about four times less, and you can't go below one copy of
+
+222
+00:12:24.695 --> 00:12:25.588
+the frozen W.
+
+223
+00:12:26.350 --> 00:12:27.212
+Part c.
+
+224
+00:12:27.212 --> 00:12:33.537
+No: merge B A into W once, and each token costs d k as before.
+
+225
+00:12:33.537 --> 00:12:36.644
+Unmerged, the extra is negligible.
+
+226
+00:12:36.917 --> 00:12:40.892
+Part d: a pretrained W is usually full-rank.
+
+227
+00:12:40.892 --> 00:12:44.979
+Truncating it throws away much of what pretraining learned.
+
+228
+00:12:45.250 --> 00:12:49.579
+LoRA keeps W intact, assumes only the change is low-rank,
+
+229
+00:12:49.579 --> 00:12:52.312
+and starts from delta W equals zero.
+
+230
+00:12:52.312 --> 00:12:55.922
+The error formula is the standard Eckart-Young result,
+
+231
+00:12:55.922 --> 00:12:57.176
+not on the slides.
+
+232
+00:12:57.950 --> 00:13:01.850
+On the exam, write the two counts, the two memory formulas,
+
+233
+00:13:01.850 --> 00:13:06.080
+merge for no inference cost, and the full-rank argument for part
+
+234
+00:13:06.080 --> 00:13:06.276
+d.
+
+235
+00:13:11.050 --> 00:13:14.212
+Another way to save memory: fewer bits per number.
+
+236
+00:13:14.212 --> 00:13:20.336
+Quantization maps 32- or 16-bit floats to 8- or 4-bit integers.
+
+237
+00:13:21.017 --> 00:13:21.917
+Here's how.
+
+238
+00:13:21.917 --> 00:13:26.928
+Pick a scale s. Divide each weight by s and round to the nearest
+
+239
+00:13:26.928 --> 00:13:27.554
+integer.
+
+240
+00:13:27.554 --> 00:13:31.503
+So W is approximately s times Q of W.
+
+241
+00:13:31.783 --> 00:13:37.160
+With the slide's s of 0.21: 2.68 becomes 12.76,
+
+242
+00:13:37.160 --> 00:13:39.333
+which rounds to 13.
+
+243
+00:13:39.333 --> 00:13:40.421
+Minus 1.
+
+244
+00:13:40.421 --> 00:13:43.229
+37 becomes minus 7.
+
+245
+00:13:43.483 --> 00:13:48.146
+Multiply back: 2.73 instead of 2.68.
+
+246
+00:13:48.146 --> 00:13:51.508
+The error is at most half of s, a standard bound.
+
+247
+00:13:51.508 --> 00:13:54.953
+An offset handles weights not centered at zero.
+
+248
+00:13:55.717 --> 00:13:59.694
+Benefits: INT4 uses a quarter of FP16's memory,
+
+249
+00:13:59.694 --> 00:14:03.079
+computes faster, and fits bigger models.
+
+250
+00:14:03.079 --> 00:14:08.449
+Eight billion parameters: 32 gigabytes in FP32,
+
+251
+00:14:08.449 --> 00:14:09.659
+4 in INT4.
+
+252
+00:14:12.417 --> 00:14:13.842
+Back to generation.
+
+253
+00:14:13.842 --> 00:14:18.142
+The naive loop re-runs the whole prefix for every new token.
+
+254
+00:14:18.142 --> 00:14:22.089
+The KV cache removes that waste, using one property:
+
+255
+00:14:22.089 --> 00:14:23.431
+causal attention.
+
+256
+00:14:23.683 --> 00:14:26.478
+Row t of the attention matrix is query t,
+
+257
+00:14:26.478 --> 00:14:29.408
+and it can only look at keys one through t.
+
+258
+00:14:29.408 --> 00:14:32.465
+Everything above the diagonal is masked.
+
+259
+00:14:32.717 --> 00:14:35.129
+Now generate one token at a time.
+
+260
+00:14:35.129 --> 00:14:38.174
+At step t, only the last row is new;
+
+261
+00:14:38.174 --> 00:14:40.611
+the rows above never change.
+
+262
+00:14:40.883 --> 00:14:42.271
+Zoom into step four.
+
+263
+00:14:42.271 --> 00:14:45.953
+We compute just three vectors for the new token:
+
+264
+00:14:45.953 --> 00:14:47.937
+its query, key and value.
+
+265
+00:14:48.217 --> 00:14:50.735
+The new key and value go into the cache,
+
+266
+00:14:50.735 --> 00:14:53.495
+where they persist into the next iteration.
+
+267
+00:14:53.750 --> 00:14:58.242
+Then the new query attends over all the cached keys and values:
+
+268
+00:14:58.242 --> 00:14:59.525
+one row of scores.
+
+269
+00:14:59.525 --> 00:15:02.028
+There are no past queries to recompute;
+
+270
+00:15:02.028 --> 00:15:04.332
+old queries are never needed again.
+
+271
+00:15:05.083 --> 00:15:06.908
+Why is reusing them allowed?
+
+272
+00:15:06.908 --> 00:15:10.958
+Under the causal mask, the key and value of token j,
+
+273
+00:15:10.958 --> 00:15:15.065
+at every layer, depend only on tokens one through j.
+
+274
+00:15:15.317 --> 00:15:19.233
+So when a new token arrives, nothing it does can reach back and
+
+275
+00:15:19.233 --> 00:15:19.979
+change them.
+
+276
+00:15:19.979 --> 00:15:23.715
+We compute each key and value once, and keep it.
+
+277
+00:15:24.483 --> 00:15:30.358
+Cost at step t, per layer: new q, k and v cost d squared.
+
+278
+00:15:30.358 --> 00:15:32.021
+t scores cost t d.
+
+279
+00:15:32.021 --> 00:15:35.449
+The weighted sum of t values, another t d.
+
+280
+00:15:35.717 --> 00:15:38.704
+Total: order t d plus d squared.
+
+281
+00:15:38.704 --> 00:15:40.004
+Linear in t.
+
+282
+00:15:40.004 --> 00:15:43.203
+That's the slide's O of t at token t.
+
+283
+00:15:43.483 --> 00:15:47.308
+The naive step costs t squared d plus t d squared.
+
+284
+00:15:47.308 --> 00:15:50.086
+As t grows, that climbs like a parabola,
+
+285
+00:15:50.086 --> 00:15:53.609
+while the cached step stays on a nearly flat line.
+
+286
+00:15:53.883 --> 00:15:58.374
+The price is memory: 2 times layers times N times d numbers,
+
+287
+00:15:58.374 --> 00:15:59.946
+linear in the length.
+
+288
+00:15:59.946 --> 00:16:03.097
+That's a standard derivation, not on the slide.
+
+289
+00:16:23.450 --> 00:16:27.871
+2025 final, question 6 b: the cost of self-attention for the
+
+290
+00:16:27.871 --> 00:16:30.745
+N-th token, without and with the cache,
+
+291
+00:16:30.745 --> 00:16:32.640
+and how to use the cache.
+
+292
+00:16:33.717 --> 00:16:37.529
+Without the cache, recompute all N tokens.
+
+293
+00:16:37.529 --> 00:16:43.603
+Q K transpose is N by N, each entry a length-d dot product.
+
+294
+00:16:43.883 --> 00:16:49.956
+Softmax adds N squared, and times V another N squared d. Naive:
+
+295
+00:16:49.956 --> 00:16:53.289
+order N squared d, quadratic in N.
+
+296
+00:16:54.350 --> 00:16:58.062
+With the cache, the past keys and values are already stored.
+
+297
+00:16:58.062 --> 00:17:03.183
+Step one: compute q, k and v for the new token only:
+
+298
+00:17:03.183 --> 00:17:05.412
+order d squared, no N.
+
+299
+00:17:05.683 --> 00:17:09.633
+Step two: append the new key and value to the cache,
+
+300
+00:17:09.633 --> 00:17:11.753
+so K and V now have N rows.
+
+301
+00:17:12.017 --> 00:17:17.258
+Step three: the new query against all N keys gives one row of N
+
+302
+00:17:17.258 --> 00:17:20.253
+scores, each a length-d dot product:
+
+303
+00:17:20.253 --> 00:17:23.914
+order N d. Step four: softmax over that row,
+
+304
+00:17:23.914 --> 00:17:24.639
+order N.
+
+305
+00:17:24.917 --> 00:17:29.570
+Step five: the weighted sum of the N cached values,
+
+306
+00:17:29.570 --> 00:17:33.676
+another N d. Total: order N d plus d squared,
+
+307
+00:17:33.676 --> 00:17:35.643
+which is linear in N.
+
+308
+00:17:36.417 --> 00:17:39.636
+On the exam, write the naive shapes and N squared,
+
+309
+00:17:39.636 --> 00:17:42.084
+the five cache steps with their costs,
+
+310
+00:17:42.084 --> 00:17:45.823
+the linear total, and one line on why the cache is valid.
+
+311
+00:18:02.183 --> 00:18:06.058
+One more, and it's also the last question on the slides:
+
+312
+00:18:06.058 --> 00:18:10.125
+does the KV cache make generating a whole sequence linear?
+
+313
+00:18:11.183 --> 00:18:15.271
+Part a. Step t costs t d plus d squared.
+
+314
+00:18:15.271 --> 00:18:19.318
+Summing t up to L gives about L squared over two:
+
+315
+00:18:19.318 --> 00:18:22.269
+order L squared d plus L d squared.
+
+316
+00:18:22.550 --> 00:18:27.132
+Without the cache it was order L cubed d plus L squared d
+
+317
+00:18:27.132 --> 00:18:27.775
+squared.
+
+318
+00:18:27.775 --> 00:18:33.084
+For L equals 8: 36 units of work instead of 204.
+
+319
+00:18:33.350 --> 00:18:34.387
+Part b. No.
+
+320
+00:18:34.387 --> 00:18:37.646
+Each new token still attends to all earlier ones,
+
+321
+00:18:37.646 --> 00:18:39.575
+so the total stays quadratic.
+
+322
+00:18:39.575 --> 00:18:42.659
+The cache takes us from cubic to quadratic,
+
+323
+00:18:42.659 --> 00:18:43.716
+not to linear.
+
+324
+00:18:43.983 --> 00:18:44.871
+Part c.
+
+325
+00:18:44.871 --> 00:18:48.681
+The cache holds a key and a value per token per layer:
+
+326
+00:18:48.681 --> 00:18:51.433
+2 times layers times L times d numbers.
+
+327
+00:18:51.433 --> 00:18:53.605
+It trades memory for compute.
+
+328
+00:18:54.383 --> 00:18:57.302
+On the exam: the per-step cost, the sum,
+
+329
+00:18:57.302 --> 00:19:01.149
+the word no with its reason, and the memory formula.
+
+330
+00:19:05.917 --> 00:19:08.667
+Slide twenty-eight: supervised fine-tuning.
+
+331
+00:19:08.667 --> 00:19:12.874
+Feed your dataset through, compute the same cross-entropy loss,
+
+332
+00:19:12.874 --> 00:19:15.947
+and backpropagate into the LoRA weights only.
+
+333
+00:19:16.217 --> 00:19:18.529
+If you have some other loss function,
+
+334
+00:19:18.529 --> 00:19:21.967
+the recipe is the same: backprop it and train the LoRA.
+
+335
+00:19:21.967 --> 00:19:25.743
+That's stage three of the pipeline, done cheaply.
+
+336
+00:19:26.517 --> 00:19:29.627
+Eight lines for your cheat sheet: the loss,
+
+337
+00:19:29.627 --> 00:19:32.665
+the costs, the KV cache, the memory rules,
+
+338
+00:19:32.665 --> 00:19:34.387
+LoRA, and quantization.
+
+339
+00:19:36.717 --> 00:19:39.970
+Next chapter, we switch to reinforcement learning:
+
+340
+00:19:39.970 --> 00:19:43.411
+Markov decision processes and the Bellman equations.

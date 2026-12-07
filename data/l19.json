@@ -1,0 +1,62 @@
+{
+ "title": "Transformer 与 Attention",
+ "duration": 1154.4,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 37.73,
+   "title": "1. From recurrence to attention"
+  },
+  {
+   "t": 100.47,
+   "title": "2. Queries, keys, values"
+  },
+  {
+   "t": 169.5,
+   "title": "3. Scores, softmax, weighted sum"
+  },
+  {
+   "t": 289.07,
+   "title": "4. Masking: only look back"
+  },
+  {
+   "t": 360.27,
+   "title": "5. Multi-head attention"
+  },
+  {
+   "t": 435.57,
+   "title": "Exercise · Predicted Q6(a)–(c)"
+  },
+  {
+   "t": 540.8,
+   "title": "6. The Transformer block"
+  },
+  {
+   "t": 633.17,
+   "title": "7. Embeddings and model size"
+  },
+  {
+   "t": 762.23,
+   "title": "Exercise · Predicted Q6(d)"
+  },
+  {
+   "t": 838.0,
+   "title": "8. Cost: Transformer vs RNN"
+  },
+  {
+   "t": 973.0,
+   "title": "Exercise · 2025 Final Q6(a)"
+  },
+  {
+   "t": 1083.13,
+   "title": "9. Applications"
+  },
+  {
+   "t": 1138.4,
+   "title": "Key takeaways"
+  }
+ ]
+}

@@ -1,0 +1,1301 @@
+WEBVTT
+
+1
+00:00:03.350 --> 00:00:08.155
+The slides' running sentence: I went to Georgia Tech CSE 6740
+
+2
+00:00:08.155 --> 00:00:09.100
+and learned.
+
+3
+00:00:09.100 --> 00:00:10.236
+What's the next word?
+
+4
+00:00:10.517 --> 00:00:14.429
+An RNN reads one word at a time into a single memory.
+
+5
+00:00:14.429 --> 00:00:17.547
+By learned, Georgia Tech is a faint echo.
+
+6
+00:00:17.817 --> 00:00:22.035
+Attention instead looks straight back at every earlier word at
+
+7
+00:00:22.035 --> 00:00:23.863
+once, and weighs each one.
+
+8
+00:00:24.117 --> 00:00:27.323
+In slide twenty-five's demo, the top guesses are that,
+
+9
+00:00:27.323 --> 00:00:30.355
+at fifty-three percent, and about, at twenty-nine.
+
+10
+00:00:30.617 --> 00:00:34.576
+Slide six's question: can we use all the tokens in parallel,
+
+11
+00:00:34.576 --> 00:00:35.829
+without recurrence?
+
+12
+00:00:35.829 --> 00:00:37.503
+The answer is attention.
+
+13
+00:00:40.283 --> 00:00:44.393
+Slide three's history: SVMs and HMMs,
+
+14
+00:00:44.393 --> 00:00:48.392
+then deep CNNs, then RNNs and LSTMs,
+
+15
+00:00:48.392 --> 00:00:52.017
+and since 2017, the Transformer.
+
+16
+00:00:52.283 --> 00:00:54.948
+It came from Google Brain's 2017 paper,
+
+17
+00:00:54.948 --> 00:00:58.774
+Attention Is All You Need: a mechanism that computes how
+
+18
+00:00:58.774 --> 00:01:01.425
+strongly different tokens are related.
+
+19
+00:01:02.183 --> 00:01:03.946
+Slide six compares the two.
+
+20
+00:01:03.946 --> 00:01:06.710
+An RNN stores information by recurrence:
+
+21
+00:01:06.710 --> 00:01:11.133
+it keeps a memory and updates it one step at a time to produce y
+
+22
+00:01:11.133 --> 00:01:11.325
+t.
+
+23
+00:01:11.583 --> 00:01:13.471
+Attention removes the chain.
+
+24
+00:01:13.471 --> 00:01:18.068
+To generate y t, it pays attention to all the earlier outputs
+
+25
+00:01:18.068 --> 00:01:18.746
+directly.
+
+26
+00:01:18.746 --> 00:01:22.449
+No step waits for another, so they can all be computed in
+
+27
+00:01:22.449 --> 00:01:23.101
+parallel.
+
+28
+00:01:23.883 --> 00:01:26.502
+Here's the paper's full architecture:
+
+29
+00:01:26.502 --> 00:01:29.475
+embeddings with positions, self-attention,
+
+30
+00:01:29.475 --> 00:01:33.226
+a feed-forward network, and norms with residual adds,
+
+31
+00:01:33.226 --> 00:01:34.417
+stacked N times.
+
+32
+00:01:34.683 --> 00:01:37.983
+We'll build it piece by piece, starting with the core:
+
+33
+00:01:37.983 --> 00:01:40.249
+the multi-headed self-attention box.
+
+34
+00:01:43.017 --> 00:01:46.748
+We start from L tokens; in the slide's example,
+
+35
+00:01:46.748 --> 00:01:47.542
+L is nine.
+
+36
+00:01:47.542 --> 00:01:52.255
+Each token is an embedding x i, a row vector of length d.
+
+37
+00:01:52.517 --> 00:01:55.927
+Stack the rows and you get the input matrix X,
+
+38
+00:01:55.927 --> 00:01:57.915
+with L rows and d columns.
+
+39
+00:01:58.183 --> 00:02:00.796
+Each token makes three vectors.
+
+40
+00:02:00.796 --> 00:02:05.012
+Multiply x i by a learned d by d k matrix W q,
+
+41
+00:02:05.012 --> 00:02:07.445
+and you get its query q i.
+
+42
+00:02:07.717 --> 00:02:13.492
+Likewise, W k gives the key k i, and W v the value v i.
+
+43
+00:02:13.492 --> 00:02:17.243
+Every token shares the same three matrices.
+
+44
+00:02:17.517 --> 00:02:21.545
+The slide doesn't say it in words, but the usual intuition is:
+
+45
+00:02:21.545 --> 00:02:23.884
+the query is what a token looks for,
+
+46
+00:02:23.884 --> 00:02:28.099
+the key is what it contains, and the value is what it passes on.
+
+47
+00:02:28.350 --> 00:02:32.018
+In matrix form: Q equals X times W q,
+
+48
+00:02:32.018 --> 00:02:38.165
+and K equals X times W k, both L by d k. V equals X times W v,
+
+49
+00:02:38.165 --> 00:02:40.012
+which is L by d v.
+
+50
+00:02:40.283 --> 00:02:44.440
+Cost: each is one matrix product, order L d squared,
+
+51
+00:02:44.440 --> 00:02:46.358
+so linear in the length.
+
+52
+00:02:46.358 --> 00:02:49.281
+The parameters are just the three matrices.
+
+53
+00:02:52.050 --> 00:02:54.837
+How much should token i attend to token j?
+
+54
+00:02:54.837 --> 00:02:58.375
+Take the dot product of query i and key j.
+
+55
+00:02:58.375 --> 00:03:02.891
+In our four-token example, query one dotted with key one is
+
+56
+00:03:02.891 --> 00:03:03.400
+three.
+
+57
+00:03:03.683 --> 00:03:08.395
+Do it for every pair, and you get an L by L table of scores:
+
+58
+00:03:08.395 --> 00:03:10.425
+just Q times K transpose.
+
+59
+00:03:10.683 --> 00:03:15.236
+Before normalizing, divide every score by the square root of d
+
+60
+00:03:15.236 --> 00:03:15.383
+k.
+
+61
+00:03:15.383 --> 00:03:18.289
+Here d k is four, so we just halve them.
+
+62
+00:03:18.550 --> 00:03:22.812
+Then a softmax along each row: exponentiate each entry,
+
+63
+00:03:22.812 --> 00:03:25.137
+and divide by the row's total.
+
+64
+00:03:25.137 --> 00:03:29.324
+Every row becomes a set of positive weights that add up to one.
+
+65
+00:03:29.583 --> 00:03:33.058
+Row i is how token i splits its attention.
+
+66
+00:03:33.058 --> 00:03:36.397
+Here, Georgia gives almost half to itself.
+
+67
+00:03:36.650 --> 00:03:38.725
+The last step uses the values.
+
+68
+00:03:38.725 --> 00:03:41.125
+Say each value is a point in the plane.
+
+69
+00:03:41.125 --> 00:03:44.372
+The output a i is the average of the values,
+
+70
+00:03:44.372 --> 00:03:45.768
+weighted by row i.
+
+71
+00:03:46.050 --> 00:03:48.927
+Row one puts most of its weight on v one,
+
+72
+00:03:48.927 --> 00:03:50.962
+so a one lands nearest v one.
+
+73
+00:03:50.962 --> 00:03:53.608
+Every output is a blend of the values.
+
+74
+00:03:54.383 --> 00:03:57.780
+Together, that's slide sixteen's formula:
+
+75
+00:03:57.780 --> 00:04:01.011
+softmax of Q K transpose over root d k,
+
+76
+00:04:01.011 --> 00:04:04.461
+times V, giving one output row per token.
+
+77
+00:04:05.817 --> 00:04:07.067
+Why root d k?
+
+78
+00:04:07.067 --> 00:04:10.692
+The slide doesn't say; here's the standard reason.
+
+79
+00:04:10.692 --> 00:04:14.461
+If q and k have independent entries with variance one,
+
+80
+00:04:14.461 --> 00:04:16.975
+their dot product has variance d k.
+
+81
+00:04:17.250 --> 00:04:22.098
+Without scaling, as d k grows the softmax collapses to nearly
+
+82
+00:04:22.098 --> 00:04:24.800
+one-hot, and its gradients vanish.
+
+83
+00:04:24.800 --> 00:04:27.448
+With the scaling, the weights stay soft.
+
+84
+00:04:28.517 --> 00:04:33.812
+The cost, which the exam loves: Q K transpose is L squared d k,
+
+85
+00:04:33.812 --> 00:04:39.243
+the softmax is L squared, and multiplying by V is L squared d v.
+
+86
+00:04:39.517 --> 00:04:42.431
+So attention is order L squared d time,
+
+87
+00:04:42.431 --> 00:04:46.092
+and order L squared memory for the weight matrix.
+
+88
+00:04:46.092 --> 00:04:48.851
+Double the length, and both quadruple.
+
+89
+00:04:51.617 --> 00:04:53.892
+Sometimes we block part of the attention.
+
+90
+00:04:53.892 --> 00:04:58.471
+Slide seventeen keeps only the lower triangle of the scores:
+
+91
+00:04:58.471 --> 00:05:02.583
+each token attends only to itself and earlier tokens.
+
+92
+00:05:02.850 --> 00:05:05.475
+That is exactly what a language model needs.
+
+93
+00:05:05.475 --> 00:05:09.221
+When CSE predicts the next word, it may look at Georgia,
+
+94
+00:05:09.221 --> 00:05:12.952
+Tech, and itself, but not at the word that comes after.
+
+95
+00:05:13.217 --> 00:05:18.954
+minGPT sets blocked scores to minus infinity before the softmax.
+
+96
+00:05:18.954 --> 00:05:22.823
+As a formula, not on the slide: add a mask M,
+
+97
+00:05:22.823 --> 00:05:27.447
+zero on and below the diagonal, minus infinity above.
+
+98
+00:05:27.717 --> 00:05:32.067
+E to the minus infinity is zero, so each row spreads only over
+
+99
+00:05:32.067 --> 00:05:35.154
+the allowed positions and still sums to one.
+
+100
+00:05:35.154 --> 00:05:39.307
+Row one keeps a single entry, so a one is exactly v one.
+
+101
+00:05:40.083 --> 00:05:43.821
+One trap: don't zero out the weights after the softmax.
+
+102
+00:05:43.821 --> 00:05:48.800
+Then the rows no longer sum to one; row two would sum to only
+
+103
+00:05:48.800 --> 00:05:49.208
+0.38.
+
+104
+00:05:49.208 --> 00:05:51.697
+Mask first, then normalize.
+
+105
+00:05:51.950 --> 00:05:55.603
+A standard bonus: since token i sees only up to i,
+
+106
+00:05:55.603 --> 00:06:00.036
+one forward pass trains all L next-word predictions at once.
+
+107
+00:06:02.817 --> 00:06:05.573
+Slide eighteen: instead of one attention,
+
+108
+00:06:05.573 --> 00:06:08.263
+split the input embedding into K chunks,
+
+109
+00:06:08.263 --> 00:06:11.215
+and run a separate attention on each chunk.
+
+110
+00:06:11.483 --> 00:06:16.471
+Head j gets its own query, key, value and output from chunk j.
+
+111
+00:06:16.471 --> 00:06:20.866
+The K outputs are concatenated, and a final linear layer mixes
+
+112
+00:06:20.866 --> 00:06:21.273
+them.
+
+113
+00:06:21.550 --> 00:06:22.513
+Why bother?
+
+114
+00:06:22.513 --> 00:06:24.813
+Each head can learn a different relation.
+
+115
+00:06:24.813 --> 00:06:27.044
+One might look at the previous word,
+
+116
+00:06:27.044 --> 00:06:29.338
+one at itself, one at the first word.
+
+117
+00:06:29.338 --> 00:06:32.612
+These particular patterns are made up for illustration.
+
+118
+00:06:33.383 --> 00:06:38.287
+In minGPT, slide twenty-three, the split comes after the
+
+119
+00:06:38.287 --> 00:06:42.227
+projection: compute Q, K and V for all heads,
+
+120
+00:06:42.227 --> 00:06:45.730
+cut each into h pieces of size d over h,
+
+121
+00:06:45.730 --> 00:06:50.085
+attend in each, concatenate, and multiply by W O.
+
+122
+00:06:51.350 --> 00:06:54.901
+The cost isn't on the slide, but it's a classic:
+
+123
+00:06:54.901 --> 00:06:58.231
+each head does L squared times d over h work,
+
+124
+00:06:58.231 --> 00:07:02.364
+so h heads total L squared d, the same as one big head.
+
+125
+00:07:02.617 --> 00:07:08.033
+Parameters: W q, W k, W v and W O are each d by d. Splitting
+
+126
+00:07:08.033 --> 00:07:13.540
+into heads just slices them, so it's four d squared in total,
+
+127
+00:07:13.540 --> 00:07:14.855
+whatever h is.
+
+128
+00:07:29.217 --> 00:07:31.654
+Three parts, all from what we just built.
+
+129
+00:07:31.654 --> 00:07:33.007
+Let's go one at a time.
+
+130
+00:07:34.083 --> 00:07:35.871
+Part a: four steps.
+
+131
+00:07:35.871 --> 00:07:38.858
+Projections: order N d squared.
+
+132
+00:07:38.858 --> 00:07:43.419
+Scores: N squared dot products of length d. Softmax:
+
+133
+00:07:43.419 --> 00:07:44.296
+N squared.
+
+134
+00:07:44.296 --> 00:07:46.873
+Weighted sum: N squared d.
+
+135
+00:07:47.150 --> 00:07:51.225
+Total: order N squared d plus N d squared in time,
+
+136
+00:07:51.225 --> 00:07:55.188
+and order N squared memory for the score matrix.
+
+137
+00:07:56.250 --> 00:08:00.211
+Part b. H heads just slice the four weight matrices:
+
+138
+00:08:00.211 --> 00:08:04.782
+still four d squared parameters, and the same compute as one
+
+139
+00:08:04.782 --> 00:08:05.224
+head.
+
+140
+00:08:06.283 --> 00:08:07.158
+Part c.
+
+141
+00:08:07.158 --> 00:08:10.213
+All four dot products are one times one,
+
+142
+00:08:10.213 --> 00:08:13.880
+so every score is one, and dividing by root d k,
+
+143
+00:08:13.880 --> 00:08:16.241
+which is one, changes nothing.
+
+144
+00:08:16.517 --> 00:08:20.522
+No mask: each row is a softmax of two equal numbers,
+
+145
+00:08:20.522 --> 00:08:23.142
+which gives one half and one half.
+
+146
+00:08:23.142 --> 00:08:28.179
+So a one and a two both equal the average of v one and v two.
+
+147
+00:08:28.450 --> 00:08:32.838
+Causal mask: the top-right score becomes minus infinity,
+
+148
+00:08:32.838 --> 00:08:37.225
+so row one becomes one and zero, and a one equals v one.
+
+149
+00:08:37.225 --> 00:08:41.360
+Row two is unchanged: a two is still the average.
+
+150
+00:08:41.617 --> 00:08:45.269
+A general fact worth remembering: equal scores mean the output
+
+151
+00:08:45.269 --> 00:08:48.863
+is just the plain average of the values it's allowed to see.
+
+152
+00:08:49.617 --> 00:08:52.111
+On the exam, write one line per part:
+
+153
+00:08:52.111 --> 00:08:56.224
+the four costs and their total, the comparison with one head,
+
+154
+00:08:56.224 --> 00:08:58.567
+and the two hand-computed outputs.
+
+155
+00:09:03.350 --> 00:09:07.759
+Together, these operators form the multi-headed self-attention
+
+156
+00:09:07.759 --> 00:09:12.310
+layer: nine x's in, nine a's out, each now informed by the whole
+
+157
+00:09:12.310 --> 00:09:13.020
+sentence.
+
+158
+00:09:13.283 --> 00:09:17.422
+Next, each a i goes through a fully connected feed-forward layer
+
+159
+00:09:17.422 --> 00:09:18.133
+on its own.
+
+160
+00:09:18.133 --> 00:09:20.927
+It's the same layer for every position,
+
+161
+00:09:20.927 --> 00:09:23.001
+so all nine run in parallel.
+
+162
+00:09:23.283 --> 00:09:24.246
+Then repeat.
+
+163
+00:09:24.246 --> 00:09:27.979
+The outputs o become the inputs x of the next layer,
+
+164
+00:09:27.979 --> 00:09:29.617
+for N layers in total.
+
+165
+00:09:30.383 --> 00:09:33.677
+Here's minGPT's block, slide twenty-four:
+
+166
+00:09:33.677 --> 00:09:36.650
+x plus attention of a layer-normed x,
+
+167
+00:09:36.650 --> 00:09:39.783
+then x plus an MLP of a layer-normed x.
+
+168
+00:09:39.783 --> 00:09:43.365
+The MLP goes from d to four d and back.
+
+169
+00:09:43.617 --> 00:09:48.317
+The slide's red note: residual net to avoid vanishing gradients.
+
+170
+00:09:48.317 --> 00:09:52.500
+Not on the slide: the derivative of x plus F of x is the
+
+171
+00:09:52.500 --> 00:09:57.206
+identity plus F's derivative, so the signal always has a direct
+
+172
+00:09:57.206 --> 00:09:57.631
+path.
+
+173
+00:09:58.383 --> 00:10:01.885
+LN, layer norm, isn't detailed on the slide:
+
+174
+00:10:01.885 --> 00:10:05.147
+normalize each token over its d features,
+
+175
+00:10:05.147 --> 00:10:08.221
+then scale by gamma and shift by beta.
+
+176
+00:10:08.483 --> 00:10:11.460
+minGPT normalizes before each sub-layer,
+
+177
+00:10:11.460 --> 00:10:15.852
+pre-norm; the original paper did it after the residual add,
+
+178
+00:10:15.852 --> 00:10:16.596
+post-norm.
+
+179
+00:10:16.596 --> 00:10:20.657
+Slide twenty-nine flags this choice as a source of training
+
+180
+00:10:20.657 --> 00:10:21.537
+instability.
+
+181
+00:10:22.317 --> 00:10:24.634
+In the paper's encoder-decoder picture,
+
+182
+00:10:24.634 --> 00:10:26.951
+the decoder's self-attention is masked,
+
+183
+00:10:26.951 --> 00:10:30.693
+and its cross-attention takes queries from the decoder but keys
+
+184
+00:10:30.693 --> 00:10:32.947
+and values from the encoder's output.
+
+185
+00:10:35.717 --> 00:10:40.254
+Slide twenty-seven: the whole GPT model in minGPT.
+
+186
+00:10:40.254 --> 00:10:44.931
+Each token id picks a row of wte, the token embedding table.
+
+187
+00:10:45.183 --> 00:10:49.321
+Each position picks a row of wpe, a learned position table.
+
+188
+00:10:49.321 --> 00:10:50.917
+The two rows are added.
+
+189
+00:10:51.183 --> 00:10:54.897
+Then N blocks, a final layer norm, and lm head,
+
+190
+00:10:54.897 --> 00:10:57.877
+which maps back to vocabulary scores.
+
+191
+00:10:58.650 --> 00:10:59.875
+Why positions?
+
+192
+00:10:59.875 --> 00:11:04.025
+The slide doesn't spell it out: attention has no sense of order.
+
+193
+00:11:04.025 --> 00:11:07.948
+Shuffle the inputs, and the outputs are the same vectors,
+
+194
+00:11:07.948 --> 00:11:09.520
+shuffled the same way.
+
+195
+00:11:09.783 --> 00:11:13.875
+So without positions, dog bites man and man bites dog look the
+
+196
+00:11:13.875 --> 00:11:18.085
+same to the model: dog gets exactly the same vector either way.
+
+197
+00:11:18.350 --> 00:11:22.356
+Add position embeddings, and the outputs depend on where each
+
+198
+00:11:22.356 --> 00:11:23.013
+word sits.
+
+199
+00:11:23.013 --> 00:11:26.176
+The original paper used fixed sine waves instead;
+
+200
+00:11:26.176 --> 00:11:27.780
+that's not on the slide.
+
+201
+00:11:28.850 --> 00:11:34.259
+The slide lists the GPT-2 family, from 124 million to 1.5
+
+202
+00:11:34.259 --> 00:11:36.063
+billion parameters.
+
+203
+00:11:36.063 --> 00:11:37.608
+Where do these numbers come from?
+
+204
+00:11:37.883 --> 00:11:41.468
+The standard count per layer, not on the slide,
+
+205
+00:11:41.468 --> 00:11:45.435
+ignoring biases: attention has four d by d matrices,
+
+206
+00:11:45.435 --> 00:11:47.571
+the MLP has eight d squared.
+
+207
+00:11:47.571 --> 00:11:49.353
+About twelve d squared.
+
+208
+00:11:50.117 --> 00:11:56.509
+GPT-2 small: twelve layers of twelve times 768 squared,
+
+209
+00:11:56.509 --> 00:11:58.717
+about 84.9 million.
+
+210
+00:11:58.717 --> 00:12:04.755
+The token table adds 38.6 million, positions 0.8 million.
+
+211
+00:12:05.017 --> 00:12:08.682
+Total: about 124 million, matching the slide,
+
+212
+00:12:08.682 --> 00:12:12.592
+because the output layer reuses the token table.
+
+213
+00:12:12.592 --> 00:12:17.202
+The larger models come out near 355,
+
+214
+00:12:17.202 --> 00:12:19.943
+773 and 1557 million.
+
+215
+00:12:21.017 --> 00:12:25.512
+Slide twenty-eight: at inference, one billion parameters in
+
+216
+00:12:25.512 --> 00:12:29.551
+32-bit floats take four gigabytes; in 8-bit integers,
+
+217
+00:12:29.551 --> 00:12:30.591
+one gigabyte.
+
+218
+00:12:30.850 --> 00:12:34.027
+Training usually needs more than three times that:
+
+219
+00:12:34.027 --> 00:12:37.459
+memory grows with the parameters plus the intermediate
+
+220
+00:12:37.459 --> 00:12:40.763
+variables, and we also store gradients and momentum,
+
+221
+00:12:40.763 --> 00:12:41.528
+as in Adam.
+
+222
+00:12:56.683 --> 00:13:01.558
+Let P be a permutation matrix, so P X reorders the tokens.
+
+223
+00:13:01.558 --> 00:13:05.841
+Projections act row by row, so the new Q,
+
+224
+00:13:05.841 --> 00:13:08.921
+K and V are P Q, P K and P V.
+
+225
+00:13:09.183 --> 00:13:13.609
+The score matrix becomes P Q times the transpose of P K,
+
+226
+00:13:13.609 --> 00:13:17.482
+which is P times Q K transpose times P transpose:
+
+227
+00:13:17.482 --> 00:13:21.973
+rows reordered by P, and columns reordered the same way.
+
+228
+00:13:22.250 --> 00:13:26.955
+Softmax works row by row, so reordering the entries or the rows
+
+229
+00:13:26.955 --> 00:13:31.735
+just reorders the results: softmax of P S P transpose is P times
+
+230
+00:13:31.735 --> 00:13:34.104
+softmax of S times P transpose.
+
+231
+00:13:34.383 --> 00:13:39.228
+Multiply by the new values, P V. P transpose times P is the
+
+232
+00:13:39.228 --> 00:13:43.006
+identity, leaving P times the original output:
+
+233
+00:13:43.006 --> 00:13:45.633
+the same rows, in the new order.
+
+234
+00:13:45.633 --> 00:13:48.301
+That's permutation equivariance.
+
+235
+00:13:49.083 --> 00:13:53.289
+On the exam: the three equations, plus the conclusion that order
+
+236
+00:13:53.289 --> 00:13:55.777
+must come from positional embeddings.
+
+237
+00:14:00.550 --> 00:14:03.237
+Slide twenty-nine lists two challenges.
+
+238
+00:14:03.237 --> 00:14:07.897
+First, training instabilities: the choice of pre- or post-norm,
+
+239
+00:14:07.897 --> 00:14:11.348
+and fine-tuning that often makes things worse.
+
+240
+00:14:11.617 --> 00:14:13.667
+Second, quadratic compute.
+
+241
+00:14:13.667 --> 00:14:17.638
+Every pair of tokens interacts, so the work grows with the
+
+242
+00:14:17.638 --> 00:14:21.746
+square of the sequence length, while a recurrent model grows
+
+243
+00:14:21.746 --> 00:14:22.775
+only linearly.
+
+244
+00:14:23.050 --> 00:14:27.954
+Per layer, in the standard split, the scores cost N squared d,
+
+245
+00:14:27.954 --> 00:14:31.512
+and the projections and MLP cost N d squared.
+
+246
+00:14:31.512 --> 00:14:35.528
+Once N passes d, the N squared part takes over.
+
+247
+00:14:35.783 --> 00:14:37.733
+Memory is quadratic too.
+
+248
+00:14:37.733 --> 00:14:43.307
+At a length of 8192, a single head's score matrix has about 67
+
+249
+00:14:43.307 --> 00:14:44.805
+million entries.
+
+250
+00:14:45.583 --> 00:14:50.585
+So for very long sequences, modern RNNs like RWKV and Mamba are
+
+251
+00:14:50.585 --> 00:14:55.111
+catching up; in the slide's plot, Mamba does best for the
+
+252
+00:14:55.111 --> 00:14:55.805
+compute.
+
+253
+00:14:56.983 --> 00:14:58.608
+Slide thirty sums it up.
+
+254
+00:14:58.608 --> 00:15:02.874
+The Transformer wins on training, which runs in parallel;
+
+255
+00:15:02.874 --> 00:15:06.615
+on context dependency, reaching far back directly;
+
+256
+00:15:06.615 --> 00:15:09.893
+and on context memory, keeping every token.
+
+257
+00:15:10.150 --> 00:15:13.590
+The RNN wins on computation and on hardware memory:
+
+258
+00:15:13.590 --> 00:15:17.708
+both are linear in the sequence length instead of quadratic.
+
+259
+00:15:18.883 --> 00:15:21.358
+Here's the standard complexity table,
+
+260
+00:15:21.358 --> 00:15:24.033
+from the original paper, not the slides.
+
+261
+00:15:24.033 --> 00:15:26.129
+Copy it onto your cheat sheet.
+
+262
+00:15:26.383 --> 00:15:29.981
+The key trade: the Transformer does more total work,
+
+263
+00:15:29.981 --> 00:15:33.095
+but in a constant number of sequential steps;
+
+264
+00:15:33.095 --> 00:15:36.269
+the RNN does less work, but N steps in a row.
+
+265
+00:15:37.450 --> 00:15:39.932
+Finally, slide thirty's open question:
+
+266
+00:15:39.932 --> 00:15:43.850
+why doesn't the Transformer suffer from vanishing gradients?
+
+267
+00:15:43.850 --> 00:15:47.416
+The slide leaves it open; here's the standard answer,
+
+268
+00:15:47.416 --> 00:15:48.488
+in three parts.
+
+269
+00:15:48.750 --> 00:15:50.950
+One: no recurrence over time.
+
+270
+00:15:50.950 --> 00:15:55.274
+In an RNN, the gradient back to step one is a product of one
+
+271
+00:15:55.274 --> 00:15:57.725
+Jacobian per step, and it shrinks.
+
+272
+00:15:57.725 --> 00:16:02.285
+In a Transformer, any output reaches any input in one attention
+
+273
+00:16:02.285 --> 00:16:02.644
+hop.
+
+274
+00:16:02.917 --> 00:16:07.228
+Two: residual connections give an identity path through the
+
+275
+00:16:07.228 --> 00:16:07.667
+depth.
+
+276
+00:16:07.667 --> 00:16:12.275
+Three: layer norm keeps the activations at a healthy scale.
+
+277
+00:16:26.650 --> 00:16:29.976
+Unlimited GPUs, zero communication cost:
+
+278
+00:16:29.976 --> 00:16:33.053
+what's the minimum time for N tokens,
+
+279
+00:16:33.053 --> 00:16:34.300
+for each model?
+
+280
+00:16:34.300 --> 00:16:36.656
+Think about what has to wait for what.
+
+281
+00:16:37.717 --> 00:16:43.698
+RNN first: h t needs h t minus one, a chain of N dependent
+
+282
+00:16:43.698 --> 00:16:44.317
+steps.
+
+283
+00:16:44.317 --> 00:16:47.667
+More GPUs only speed up each step.
+
+284
+00:16:47.667 --> 00:16:49.379
+Time: order N.
+
+285
+00:16:49.650 --> 00:16:52.662
+The Transformer has no chain between positions.
+
+286
+00:16:52.662 --> 00:16:57.054
+Stage one: every token's query, key and value,
+
+287
+00:16:57.054 --> 00:16:58.200
+all at once.
+
+288
+00:16:58.200 --> 00:17:01.406
+Stage two: all N squared scores at once,
+
+289
+00:17:01.406 --> 00:17:03.304
+each one a dot product.
+
+290
+00:17:03.583 --> 00:17:08.196
+Stage three: each row's softmax needs a max and a sum,
+
+291
+00:17:08.196 --> 00:17:12.724
+a tree of depth log N. Stage four: the weighted sums,
+
+292
+00:17:12.724 --> 00:17:16.568
+also log N. Stage five: the feed-forward net,
+
+293
+00:17:16.568 --> 00:17:18.581
+all tokens in parallel.
+
+294
+00:17:18.850 --> 00:17:22.242
+So one layer takes a constant number of stages,
+
+295
+00:17:22.242 --> 00:17:25.274
+however long the sequence: order one in N,
+
+296
+00:17:25.274 --> 00:17:28.520
+or order log N counting the reduction trees.
+
+297
+00:17:28.783 --> 00:17:33.136
+The total work, though: RNN order N d squared,
+
+298
+00:17:33.136 --> 00:17:37.583
+Transformer order N squared d plus N d squared.
+
+299
+00:17:37.583 --> 00:17:42.317
+More work, but parallel, which is why it trains faster on GPUs.
+
+300
+00:17:42.583 --> 00:17:46.931
+One caveat: generating text token by token is sequential for
+
+301
+00:17:46.931 --> 00:17:50.477
+both models; that's the next chapter's KV cache.
+
+302
+00:17:51.250 --> 00:17:55.006
+On the exam, write the time for each model with its reason,
+
+303
+00:17:55.006 --> 00:17:58.825
+the dependency chain versus no dependency between positions,
+
+304
+00:17:58.825 --> 00:18:00.920
+and the total work for contrast.
+
+305
+00:18:05.683 --> 00:18:10.333
+Slide thirty-four: treat a pretrained Transformer as a powerful
+
+306
+00:18:10.333 --> 00:18:11.071
+embedding.
+
+307
+00:18:11.071 --> 00:18:15.049
+Run the sequence through, and output a fixed-length vector from
+
+308
+00:18:15.049 --> 00:18:16.049
+the last layer.
+
+309
+00:18:16.317 --> 00:18:20.270
+The slide's uses: fixed-length features for text or images,
+
+310
+00:18:20.270 --> 00:18:24.089
+processing social-media text, and adversarial attacks and
+
+311
+00:18:24.089 --> 00:18:24.763
+training.
+
+312
+00:18:25.517 --> 00:18:28.592
+Slide thirty-five: multimodal learning.
+
+313
+00:18:28.592 --> 00:18:31.537
+CLIP aligns a text encoder and an image encoder:
+
+314
+00:18:31.537 --> 00:18:35.281
+matched pairs sit on the diagonal of this dot-product matrix,
+
+315
+00:18:35.281 --> 00:18:38.163
+and training pushes them up and the rest down.
+
+316
+00:18:38.917 --> 00:18:41.903
+Slide thirty-six: the Vision Transformer,
+
+317
+00:18:41.903 --> 00:18:46.055
+from 2020, cuts the image into patches and treats them as
+
+318
+00:18:46.055 --> 00:18:50.339
+tokens, with position embeddings and an extra class token.
+
+319
+00:18:50.617 --> 00:18:52.392
+Then run the same Transformer.
+
+320
+00:18:52.392 --> 00:18:56.809
+The class token's final representation goes through an MLP that
+
+321
+00:18:56.809 --> 00:18:58.199
+predicts the label.
+
+322
+00:18:58.950 --> 00:19:02.356
+Here are the eight lines to copy onto your cheat sheet.
+
+323
+00:19:04.650 --> 00:19:08.368
+Next chapter: how large language models are trained and
+
+324
+00:19:08.368 --> 00:19:12.492
+fine-tuned, including the KV cache that speeds up generation,
+
+325
+00:19:12.492 --> 00:19:13.168
+and LoRA.

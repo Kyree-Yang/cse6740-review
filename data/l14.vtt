@@ -1,0 +1,1833 @@
+WEBVTT
+
+1
+00:00:03.550 --> 00:00:06.175
+Let's start with a picture, not a formula.
+
+2
+00:00:06.175 --> 00:00:11.575
+This little cat is 32 by 32 pixels, and each pixel has three
+
+3
+00:00:11.575 --> 00:00:14.324
+channels: red, green and blue.
+
+4
+00:00:14.600 --> 00:00:17.038
+To a computer, it isn't a cat at all.
+
+5
+00:00:17.037 --> 00:00:20.478
+It's just a pile of numbers, 3072 of them.
+
+6
+00:00:20.750 --> 00:00:25.468
+The most direct idea: flatten it into one long vector and attach
+
+7
+00:00:25.468 --> 00:00:27.238
+a fully connected layer.
+
+8
+00:00:27.237 --> 00:00:29.721
+If we want 28 by 28 by 6 features out,
+
+9
+00:00:29.721 --> 00:00:31.884
+how many weights does that take?
+
+10
+00:00:32.167 --> 00:00:39.245
+The answer is 3072 times 4704: over fourteen million weights.
+
+11
+00:00:39.500 --> 00:00:42.942
+A convolutional layer, the star of this lecture,
+
+12
+00:00:42.942 --> 00:00:46.074
+does the same job with just 456 parameters.
+
+13
+00:00:46.833 --> 00:00:50.260
+This lecture teaches you to compute three numbers:
+
+14
+00:00:50.260 --> 00:00:53.892
+how big the output is, how many parameters there are,
+
+15
+00:00:53.892 --> 00:00:56.551
+and how many multiplications it takes.
+
+16
+00:00:56.833 --> 00:01:01.126
+Both the 2024 and 2025 finals had a big neural-network question
+
+17
+00:01:01.126 --> 00:01:05.207
+on exactly this, so it's likely to show up again this year.
+
+18
+00:01:07.967 --> 00:01:09.617
+First, some background.
+
+19
+00:01:09.617 --> 00:01:14.342
+The best-known image classification data set is ImageNet:
+
+20
+00:01:14.342 --> 00:01:17.742
+1.3 million color images in 1000 classes.
+
+21
+00:01:17.742 --> 00:01:21.460
+The slide says this calls for large-scale non-parametric
+
+22
+00:01:21.460 --> 00:01:22.053
+methods.
+
+23
+00:01:22.833 --> 00:01:27.201
+In 2012, Krizhevsky and colleagues won the ImageNet competition
+
+24
+00:01:27.201 --> 00:01:29.836
+with an 8-layer convolutional network,
+
+25
+00:01:29.836 --> 00:01:32.527
+about 10 points ahead of second place.
+
+26
+00:01:32.800 --> 00:01:36.470
+The first 5 layers are convolution plus max pooling,
+
+27
+00:01:36.470 --> 00:01:40.492
+then come 2 fully connected layers, and the last layer is
+
+28
+00:01:40.492 --> 00:01:43.385
+multi-class logistic regression, that is,
+
+29
+00:01:43.385 --> 00:01:44.006
+softmax.
+
+30
+00:01:44.767 --> 00:01:49.152
+First, let's try fully connected layers alone:
+
+31
+00:01:49.152 --> 00:01:55.063
+flatten the 32 by 32 by 3 image into a 3072-dimensional vector
+
+32
+00:01:55.063 --> 00:01:55.325
+x.
+
+33
+00:01:55.600 --> 00:02:01.661
+To output 10 class scores, we need a 10 by 3072 matrix W:
+
+34
+00:02:01.661 --> 00:02:04.070
+that's 30,720 weights.
+
+35
+00:02:04.333 --> 00:02:07.937
+Each output is the dot product of row i of W with x,
+
+36
+00:02:07.937 --> 00:02:10.619
+passed through an activation function.
+
+37
+00:02:11.400 --> 00:02:15.523
+Problem one: the number of weights is input size times output
+
+38
+00:02:15.523 --> 00:02:18.700
+size, so if you double the image's side length,
+
+39
+00:02:18.700 --> 00:02:20.926
+you get 4 times as many weights.
+
+40
+00:02:21.700 --> 00:02:25.874
+Problem two: after flattening, two pixels that sit right above
+
+41
+00:02:25.874 --> 00:02:29.241
+each other end up a whole row apart in the vector,
+
+42
+00:02:29.241 --> 00:02:31.462
+so the spatial structure is lost.
+
+43
+00:02:31.462 --> 00:02:34.243
+These two points are the standard explanation;
+
+44
+00:02:34.243 --> 00:02:36.290
+the slide doesn't spell them out.
+
+45
+00:02:39.067 --> 00:02:42.292
+A convolutional layer takes a different approach:
+
+46
+00:02:42.292 --> 00:02:44.793
+use one small filter, say 5 by 5 by 3,
+
+47
+00:02:44.793 --> 00:02:48.545
+that looks at only a small patch of the image at a time.
+
+48
+00:02:48.800 --> 00:02:52.952
+The filter's depth must equal the number of input channels:
+
+49
+00:02:52.952 --> 00:02:57.246
+RGB has three channels, so the filter is three layers thick.
+
+50
+00:02:57.500 --> 00:03:01.939
+Lay the filter over the image, multiply the 75 matching numbers
+
+51
+00:03:01.939 --> 00:03:04.617
+pair by pair, add them up, add a bias,
+
+52
+00:03:04.617 --> 00:03:06.306
+and you get one number.
+
+53
+00:03:06.567 --> 00:03:11.304
+In other words, the weight vector w dotted with the pixels x,
+
+54
+00:03:11.304 --> 00:03:12.392
+plus a bias b.
+
+55
+00:03:12.392 --> 00:03:18.853
+Here w is 75 weights and x is the 75 pixels under the filter.
+
+56
+00:03:19.633 --> 00:03:21.383
+Let's work an example by hand.
+
+57
+00:03:21.383 --> 00:03:25.099
+On the left is a 6 by 6 image: the left half is 0,
+
+58
+00:03:25.099 --> 00:03:29.471
+the right half is 9, with a vertical edge down the middle.
+
+59
+00:03:29.733 --> 00:03:33.395
+The 3 by 3 filter in the middle has 1,
+
+60
+00:03:33.395 --> 00:03:35.779
+0, minus 1 in every row.
+
+61
+00:03:36.033 --> 00:03:40.845
+Put it in the top-left corner, multiply the nine pairs and add:
+
+62
+00:03:40.845 --> 00:03:44.407
+everything it covers is 0, so the result is 0.
+
+63
+00:03:44.667 --> 00:03:50.267
+Move one step right: the rightmost column now covers three 9s,
+
+64
+00:03:50.267 --> 00:03:53.137
+times minus 1, giving minus 27.
+
+65
+00:03:53.400 --> 00:03:57.515
+Slide it over every position and you get a 4 by 4 output where
+
+66
+00:03:57.515 --> 00:04:00.700
+only the cells near the vertical edge are large.
+
+67
+00:04:00.700 --> 00:04:03.694
+This filter is a vertical edge detector.
+
+68
+00:04:03.967 --> 00:04:07.404
+Every output cell uses the very same filter.
+
+69
+00:04:07.404 --> 00:04:10.689
+That's called weight sharing, and it's the root reason
+
+70
+00:04:10.689 --> 00:04:12.941
+convolutions have so few parameters.
+
+71
+00:04:15.700 --> 00:04:20.837
+Slide the 5 by 5 filter over the 32 by 32 by 3 image.
+
+72
+00:04:20.837 --> 00:04:25.221
+Each position gives one number, so we get a 28 by 28 by 1
+
+73
+00:04:25.221 --> 00:04:26.426
+activation map.
+
+74
+00:04:26.700 --> 00:04:29.794
+Use a second filter, and you get a second map.
+
+75
+00:04:30.067 --> 00:04:33.729
+Six filters stack up into 28 by 28 by 6.
+
+76
+00:04:33.729 --> 00:04:37.085
+The number of filters is the number of output channels,
+
+77
+00:04:37.085 --> 00:04:39.953
+so use as many filters as the layers you want.
+
+78
+00:04:40.733 --> 00:04:41.746
+Why 28?
+
+79
+00:04:41.746 --> 00:04:44.965
+First, look at four cases from the slide:
+
+80
+00:04:44.965 --> 00:04:49.755
+a 5 by 5 input and a 3 by 3 filter, changing only the padding
+
+81
+00:04:49.755 --> 00:04:51.003
+and the stride.
+
+82
+00:04:51.267 --> 00:04:56.214
+Padding 0, stride 1: there are only 3 places per row,
+
+83
+00:04:56.214 --> 00:04:58.513
+so the output is 3 by 3.
+
+84
+00:04:58.767 --> 00:05:02.281
+Padding 1: add a ring of zeros all around,
+
+85
+00:05:02.281 --> 00:05:05.941
+and the output stays 5 by 5, the same size.
+
+86
+00:05:06.200 --> 00:05:11.495
+Stride 2: jump two cells each time, which leaves only 2 places,
+
+87
+00:05:11.495 --> 00:05:13.566
+so the output is 2 by 2.
+
+88
+00:05:13.833 --> 00:05:18.415
+Pad one ring and then jump by two: the output is 3 by 3.
+
+89
+00:05:19.167 --> 00:05:20.479
+Now as a formula.
+
+90
+00:05:20.479 --> 00:05:23.614
+Look at one direction only: length H,
+
+91
+00:05:23.614 --> 00:05:28.597
+pad P zeros on each side, for a total length of H plus 2P.
+
+92
+00:05:28.867 --> 00:05:32.306
+A filter of length K starts at the far left,
+
+93
+00:05:32.306 --> 00:05:36.665
+and its left edge can travel at most H plus 2P minus K.
+
+94
+00:05:36.933 --> 00:05:41.390
+Each step jumps S cells, so the number of steps is that distance
+
+95
+00:05:41.390 --> 00:05:42.296
+divided by S.
+
+96
+00:05:42.296 --> 00:05:44.673
+A leftover half step can't be taken,
+
+97
+00:05:44.673 --> 00:05:45.859
+so we round down.
+
+98
+00:05:46.133 --> 00:05:48.708
+Then add one for the starting position.
+
+99
+00:05:48.708 --> 00:05:53.563
+Here H is 7, P is 1, K is 3 and S is 2,
+
+100
+00:05:53.563 --> 00:05:57.603
+which gives exactly 4 positions.
+
+101
+00:05:58.667 --> 00:06:01.967
+The slide doesn't write this formula out directly.
+
+102
+00:06:01.967 --> 00:06:05.462
+It's the standard one, and it matches every number on the
+
+103
+00:06:05.462 --> 00:06:05.961
+slides.
+
+104
+00:06:06.233 --> 00:06:10.332
+A 5 by 5 filter, no padding, stride 1:
+
+105
+00:06:10.332 --> 00:06:12.921
+32 minus 5 plus 1 is 28.
+
+106
+00:06:12.921 --> 00:06:17.583
+For the second layer, 28 minus 5 plus 1 is 24.
+
+107
+00:06:17.833 --> 00:06:24.520
+AlexNet's first layer: 227 plus 4 minus 11 is 220,
+
+108
+00:06:24.520 --> 00:06:28.933
+divided by 4 is 55, plus 1 is 56.
+
+109
+00:06:28.933 --> 00:06:33.743
+That's exactly the 56 by 56 marked on slide 17.
+
+110
+00:06:34.500 --> 00:06:40.658
+Chain the layers together: 32 by 32 by 3 becomes 28 by 28 by 6,
+
+111
+00:06:40.658 --> 00:06:45.350
+and 12 filters then turn it into 24 by 24 by 12.
+
+112
+00:06:45.350 --> 00:06:47.938
+That's PyTorch's Conv2d.
+
+113
+00:06:48.200 --> 00:06:53.046
+The formula from the docs: output channel j equals its own bias,
+
+114
+00:06:53.300 --> 00:06:57.876
+plus a sum over input channels k: slice k of filter j is
+
+115
+00:06:57.876 --> 00:07:00.900
+convolved in 2D with input channel k.
+
+116
+00:07:00.900 --> 00:07:02.682
+The star means convolution.
+
+117
+00:07:05.433 --> 00:07:08.821
+Slide 14 asks: how many parameters?
+
+118
+00:07:08.821 --> 00:07:13.047
+In the first layer, each filter is 5 by 5 by 3,
+
+119
+00:07:13.047 --> 00:07:14.911
+which is 75 weights.
+
+120
+00:07:15.167 --> 00:07:18.142
+Six filters make 450 weights.
+
+121
+00:07:18.142 --> 00:07:23.017
+Each filter also has one bias, so 456 in total.
+
+122
+00:07:23.017 --> 00:07:26.395
+The slide counts only the weights; on the exam,
+
+123
+00:07:26.395 --> 00:07:29.109
+it's safer to include the biases too.
+
+124
+00:07:29.367 --> 00:07:32.602
+The second layer's input has 6 channels,
+
+125
+00:07:32.602 --> 00:07:35.029
+so each filter is 5 by 5 by 6.
+
+126
+00:07:35.029 --> 00:07:40.933
+Twelve filters make 1800 weights, or 1812 with biases.
+
+127
+00:07:41.700 --> 00:07:44.721
+The general formula: the filter area K squared,
+
+128
+00:07:44.721 --> 00:07:48.836
+times the number of input channels, times the number of filters,
+
+129
+00:07:48.836 --> 00:07:51.343
+which is the number of output channels,
+
+130
+00:07:51.343 --> 00:07:53.002
+plus one bias per filter.
+
+131
+00:07:53.267 --> 00:07:57.078
+The key point: the image's height and width don't appear in this
+
+132
+00:07:57.078 --> 00:07:57.554
+formula.
+
+133
+00:07:57.554 --> 00:08:02.736
+As the image grows from 32 to 224, the conv layer needs not one
+
+134
+00:08:02.736 --> 00:08:07.401
+extra parameter, while a fully connected layer explodes.
+
+135
+00:08:08.167 --> 00:08:11.878
+That's where the opening comparison comes from:
+
+136
+00:08:11.878 --> 00:08:15.826
+fully connected needs about 14.45 million weights,
+
+137
+00:08:15.826 --> 00:08:19.379
+convolution only 456, which is this tiny dot.
+
+138
+00:08:19.379 --> 00:08:23.405
+The reasons: local connectivity, plus weight sharing.
+
+139
+00:08:24.167 --> 00:08:25.217
+Now the compute.
+
+140
+00:08:25.217 --> 00:08:29.817
+We count MACs; one MAC is one multiply plus one add.
+
+141
+00:08:29.817 --> 00:08:34.348
+The number of conv outputs is output height times width times
+
+142
+00:08:34.348 --> 00:08:35.085
+channels,
+
+143
+00:08:35.367 --> 00:08:39.676
+and each one is a dot product whose length is the filter area
+
+144
+00:08:39.676 --> 00:08:41.442
+times the input channels.
+
+145
+00:08:41.442 --> 00:08:44.904
+Multiply the two and you get the total multiply-adds.
+
+146
+00:08:44.904 --> 00:08:48.310
+The slide doesn't state this one; it follows from the
+
+147
+00:08:48.310 --> 00:08:49.069
+definition.
+
+148
+00:08:49.333 --> 00:08:55.094
+Layer 1: 28 times 28 times 6 times 75,
+
+149
+00:08:55.094 --> 00:08:57.671
+which is 352,800.
+
+150
+00:08:57.671 --> 00:09:02.620
+Layer 2: 24 times 24 times 12 times 150,
+
+151
+00:09:02.620 --> 00:09:05.027
+about 1.04 million.
+
+152
+00:09:05.800 --> 00:09:08.574
+Parameters don't depend on the image size,
+
+153
+00:09:08.574 --> 00:09:11.216
+but compute scales with the output area:
+
+154
+00:09:11.216 --> 00:09:15.444
+as the side goes from 32 to 64, the parameters stay the same and
+
+155
+00:09:15.444 --> 00:09:17.942
+the compute grows more than fourfold.
+
+156
+00:09:18.700 --> 00:09:22.518
+Backward computes gradients twice, once with respect to the
+
+157
+00:09:22.518 --> 00:09:25.301
+input and once with respect to the weights,
+
+158
+00:09:25.301 --> 00:09:28.213
+and each pass costs about as much as forward.
+
+159
+00:09:28.213 --> 00:09:32.114
+So it's about 2 times forward, the same order of magnitude.
+
+160
+00:09:34.867 --> 00:09:37.786
+A conv layer is often followed by pooling,
+
+161
+00:09:37.786 --> 00:09:39.454
+which shrinks the image.
+
+162
+00:09:39.454 --> 00:09:42.699
+The slide's example: a 6 by 6 image,
+
+163
+00:09:42.699 --> 00:09:45.113
+a 2 by 2 window, stride 2.
+
+164
+00:09:45.367 --> 00:09:49.820
+Max pooling: in each 2 by 2 window, keep only the largest
+
+165
+00:09:49.820 --> 00:09:50.429
+number.
+
+166
+00:09:50.700 --> 00:09:53.363
+Average pooling takes the mean instead.
+
+167
+00:09:53.363 --> 00:09:56.290
+Both turn 6 by 6 into 3 by 3.
+
+168
+00:09:57.067 --> 00:09:59.748
+The PyTorch formula: the output at row h,
+
+169
+00:09:59.748 --> 00:10:03.803
+column w is the maximum over the matching window of the input,
+
+170
+00:10:03.803 --> 00:10:07.265
+and the window starts at stride times that position.
+
+171
+00:10:07.533 --> 00:10:10.859
+The average version replaces the max with a sum and divides by
+
+172
+00:10:10.859 --> 00:10:12.739
+the number of cells in the window.
+
+173
+00:10:13.000 --> 00:10:15.963
+Remember: pooling has no parameters.
+
+174
+00:10:15.963 --> 00:10:19.721
+Each channel is pooled on its own, so the channel count stays
+
+175
+00:10:19.721 --> 00:10:20.275
+the same.
+
+176
+00:10:20.275 --> 00:10:24.688
+With 2 by 2 and stride 2, height and width are halved.
+
+177
+00:10:24.688 --> 00:10:28.214
+The compute is small; the slide doesn't say that.
+
+178
+00:10:28.967 --> 00:10:32.154
+Slide 16 adds pooling to the network:
+
+179
+00:10:32.154 --> 00:10:37.408
+32 becomes 28 after convolution, and max pooling brings it to
+
+180
+00:10:37.408 --> 00:10:37.725
+14.
+
+181
+00:10:38.000 --> 00:10:41.985
+Convolve again: 14 minus 5 plus 1 is 10,
+
+182
+00:10:41.985 --> 00:10:44.575
+then pool to 5 by 5 by 12.
+
+183
+00:10:44.575 --> 00:10:47.410
+The 28 and the 10 aren't drawn on the slide;
+
+184
+00:10:47.410 --> 00:10:49.206
+they come from the formula.
+
+185
+00:10:51.967 --> 00:10:53.942
+Where do the numbers in a filter come from?
+
+186
+00:10:53.942 --> 00:10:57.324
+The slide says hand-designing them is time-consuming,
+
+187
+00:10:57.324 --> 00:11:01.277
+brittle and doesn't scale, so we simply learn them from data.
+
+188
+00:11:01.533 --> 00:11:03.933
+What gets learned is nicely layered:
+
+189
+00:11:03.933 --> 00:11:08.067
+early layers find lines and edges, just like our vertical-edge
+
+190
+00:11:08.067 --> 00:11:08.587
+filter;
+
+191
+00:11:08.867 --> 00:11:11.492
+middle layers combine them into eyes,
+
+192
+00:11:11.492 --> 00:11:15.749
+noses and ears; deep layers capture the structure of a whole
+
+193
+00:11:15.749 --> 00:11:16.161
+face.
+
+194
+00:11:16.933 --> 00:11:23.397
+Slide 17 shows AlexNet's output at each layer for this cat:
+
+195
+00:11:23.397 --> 00:11:28.163
+227 becomes 56, 27, 13, and finally 6 by 6.
+
+196
+00:11:28.433 --> 00:11:31.956
+All of these check out with the formula:
+
+197
+00:11:31.956 --> 00:11:35.830
+for a 3 by 3 pool with stride 2, 56 minus 3,
+
+198
+00:11:35.830 --> 00:11:39.089
+divided by 2 and rounded down, is 26,
+
+199
+00:11:39.089 --> 00:11:40.287
+plus 1 is 27.
+
+200
+00:11:43.067 --> 00:11:46.296
+Let's build a complete CNN: convolution,
+
+201
+00:11:46.296 --> 00:11:49.202
+pool, convolution again, pool again,
+
+202
+00:11:49.202 --> 00:11:51.704
+ending in a 5 by 5 by 12 block.
+
+203
+00:11:51.704 --> 00:11:54.513
+The slide asks: how do we use this?
+
+204
+00:11:54.767 --> 00:11:59.706
+The answer is to flatten: turn it into a 300-dimensional vector,
+
+205
+00:11:59.706 --> 00:12:03.257
+feed it to two fully connected layers of 4096,
+
+206
+00:12:03.257 --> 00:12:06.333
+output 10 classes, and attach the loss.
+
+207
+00:12:06.600 --> 00:12:10.825
+The slide leaves open questions: which parameters are trainable?
+
+208
+00:12:10.825 --> 00:12:12.813
+How much memory and compute?
+
+209
+00:12:12.813 --> 00:12:16.089
+It gives no answers, so we'll fill in a table using the
+
+210
+00:12:16.089 --> 00:12:16.678
+formulas.
+
+211
+00:12:16.933 --> 00:12:20.696
+conv1: 456 parameters.
+
+212
+00:12:20.696 --> 00:12:27.453
+The output is 28 by 28 by 6, each needing 75 multiply-adds,
+
+213
+00:12:27.453 --> 00:12:29.915
+for 352,800 in total.
+
+214
+00:12:30.167 --> 00:12:32.092
+Pooling has no parameters.
+
+215
+00:12:32.092 --> 00:12:39.342
+conv2: 12 filters of 5 by 5 by 6, 1812 parameters.
+
+216
+00:12:39.342 --> 00:12:44.733
+The output is 10 by 10 by 12, so 180,000 multiply-adds.
+
+217
+00:12:45.000 --> 00:12:49.450
+The fully connected layer from 300 to 4096:
+
+218
+00:12:49.450 --> 00:12:53.175
+300 times 4096 plus 4096 parameters,
+
+219
+00:12:53.175 --> 00:12:59.542
+about 1.23 million, and about 1.23 million multiply-adds too.
+
+220
+00:12:59.800 --> 00:13:06.468
+4096 to 4096: about 16.78 million, the biggest piece of the
+
+221
+00:13:06.468 --> 00:13:08.050
+whole network.
+
+222
+00:13:08.050 --> 00:13:11.798
+The last one, to 10 classes, is about 40 thousand.
+
+223
+00:13:12.067 --> 00:13:16.224
+In total, about 18.06 million parameters,
+
+224
+00:13:16.224 --> 00:13:21.192
+over 99.9% of them in the fully connected layers.
+
+225
+00:13:21.192 --> 00:13:25.675
+The trainable ones are the conv kernels and the fully connected
+
+226
+00:13:25.675 --> 00:13:29.446
+weights and biases; pooling, ReLU and flatten have no
+
+227
+00:13:29.446 --> 00:13:30.281
+parameters.
+
+228
+00:13:31.033 --> 00:13:34.875
+As bar charts: the parameters are almost all in the fully
+
+229
+00:13:34.875 --> 00:13:36.021
+connected layers.
+
+230
+00:13:36.021 --> 00:13:38.950
+And because the input is only 32 by 32,
+
+231
+00:13:38.950 --> 00:13:43.381
+this small network's compute is also dominated by the fully
+
+232
+00:13:43.381 --> 00:13:44.711
+connected layers.
+
+233
+00:13:44.967 --> 00:13:48.845
+With a big image it flips: AlexNet's conv layers have about 3M
+
+234
+00:13:48.845 --> 00:13:52.098
+parameters and its fully connected layers about 58M,
+
+235
+00:13:52.098 --> 00:13:55.915
+but by the formula the conv layers do more than ten times the
+
+236
+00:13:55.915 --> 00:13:58.167
+compute of the fully connected ones.
+
+237
+00:13:58.167 --> 00:13:59.989
+The slide doesn't say that.
+
+238
+00:14:00.767 --> 00:14:07.317
+Memory: 18.06 million parameters at 4 bytes each is about 72 MB.
+
+239
+00:14:07.600 --> 00:14:11.933
+Then there are activations: every layer's output has to be
+
+240
+00:14:11.933 --> 00:14:15.819
+stored for backward, about 18,650 numbers per image,
+
+241
+00:14:15.819 --> 00:14:17.387
+times the batch size.
+
+242
+00:14:17.387 --> 00:14:19.910
+Both of these are standard calculations.
+
+243
+00:14:20.167 --> 00:14:24.267
+One training epoch costs about 3 times the forward compute times
+
+244
+00:14:24.267 --> 00:14:27.215
+the number of examples: one share for forward,
+
+245
+00:14:27.215 --> 00:14:28.373
+two for backward.
+
+246
+00:14:47.533 --> 00:14:52.836
+(a) Sizes: 32 goes to 28, then pools to 14;
+
+247
+00:14:52.836 --> 00:14:56.658
+14 goes to 10, then pools to 5.
+
+248
+00:14:56.658 --> 00:15:01.595
+Flattened, that's 5 by 5 by 16, which is 400 dimensions.
+
+249
+00:15:01.867 --> 00:15:09.845
+(b) Parameters: conv1 is 456 again; conv2 is 5 times 5 times 6
+
+250
+00:15:09.845 --> 00:15:14.153
+times 16, plus 16, which is 2416.
+
+251
+00:15:14.433 --> 00:15:20.449
+The fully connected layer from 400 to 120 has 48,120,
+
+252
+00:15:20.449 --> 00:15:25.735
+and 120 to 10 has 1210, for a total of 52,202.
+
+253
+00:15:26.000 --> 00:15:29.593
+(c) Multiply-adds: conv1 is 352,800,
+
+254
+00:15:29.593 --> 00:15:33.584
+conv2 is 10 times 10 times 16 times 150,
+
+255
+00:15:33.584 --> 00:15:39.772
+which is 240,000, and the two fully connected layers add about
+
+256
+00:15:39.772 --> 00:15:44.334
+49 thousand, for about 642 thousand in total.
+
+257
+00:15:44.600 --> 00:15:48.726
+So the compute is mostly in the conv layers and the parameters
+
+258
+00:15:48.726 --> 00:15:51.187
+mostly in the fully connected layers.
+
+259
+00:15:51.187 --> 00:15:53.958
+Backward costs about 2 times forward.
+
+260
+00:15:54.733 --> 00:16:00.588
+(d) Replacing conv1 with a fully connected layer:
+
+261
+00:16:00.588 --> 00:16:05.965
+3072 times 4704, about 14.45 million weights,
+
+262
+00:16:05.965 --> 00:16:07.996
+plus 4704 biases.
+
+263
+00:16:07.996 --> 00:16:11.147
+That's over thirty thousand times the conv layer.
+
+264
+00:16:11.900 --> 00:16:14.817
+Here's how to write it on the exam: the formula first,
+
+265
+00:16:14.817 --> 00:16:18.330
+then plug in the numbers, and finish with a one-line conclusion.
+
+266
+00:16:23.600 --> 00:16:31.066
+AlexNet reached 84.7% accuracy, against only 73.8% for second
+
+267
+00:16:31.066 --> 00:16:31.800
+place.
+
+268
+00:16:31.800 --> 00:16:34.614
+Its activation function was ReLU.
+
+269
+00:16:34.867 --> 00:16:38.789
+The training set had 1.2 million images,
+
+270
+00:16:38.789 --> 00:16:44.772
+trained for 90 epochs, and it took 5 to 6 days on two 3GB GTX
+
+271
+00:16:44.772 --> 00:16:45.713
+580 GPUs.
+
+272
+00:16:46.467 --> 00:16:50.485
+The parameters are split just like in our small network:
+
+273
+00:16:50.485 --> 00:16:55.077
+about 3M in the conv layers and about 58M in the fully connected
+
+274
+00:16:55.077 --> 00:16:55.633
+layers.
+
+275
+00:16:56.400 --> 00:17:00.439
+VGGNet fixes every conv kernel at 3 by 3,
+
+276
+00:17:00.439 --> 00:17:04.675
+instead of mixing 11, 5 and 3 like AlexNet.
+
+277
+00:17:04.675 --> 00:17:09.778
+The slide says a large kernel can be built by stacking several 3
+
+278
+00:17:09.778 --> 00:17:10.630
+by 3 ones.
+
+279
+00:17:11.400 --> 00:17:15.669
+Look at a slice in one direction: the input is at the bottom,
+
+280
+00:17:15.669 --> 00:17:18.958
+and going up are layers of 3 by 3 convolution.
+
+281
+00:17:19.233 --> 00:17:22.767
+One cell in layer 2 sees 3 cells in layer 1,
+
+282
+00:17:22.767 --> 00:17:25.738
+and each of those sees 3 input cells,
+
+283
+00:17:25.738 --> 00:17:27.746
+so together they cover 5.
+
+284
+00:17:27.746 --> 00:17:33.015
+Two 3 by 3 layers have the same receptive field as one 5 by 5
+
+285
+00:17:33.015 --> 00:17:33.583
+layer.
+
+286
+00:17:33.867 --> 00:17:36.313
+Stack one more and it's 7 by 7.
+
+287
+00:17:36.567 --> 00:17:42.158
+With C channels in and out, two 3 by 3 layers cost 18 times C
+
+288
+00:17:42.158 --> 00:17:47.200
+squared parameters, less than 25; three layers cost 27,
+
+289
+00:17:47.200 --> 00:17:48.392
+less than 49.
+
+290
+00:17:48.392 --> 00:17:51.917
+Fewer parameters, plus extra ReLUs.
+
+291
+00:17:51.917 --> 00:17:55.837
+This derivation is standard; the slide doesn't include it.
+
+292
+00:17:56.600 --> 00:17:59.300
+That's why VGG says deeper is better.
+
+293
+00:17:59.300 --> 00:18:04.908
+The 16-layer configuration D boxed on the slide has 138 million
+
+294
+00:18:04.908 --> 00:18:05.958
+parameters.
+
+295
+00:18:08.733 --> 00:18:10.533
+Is deeper always better?
+
+296
+00:18:10.533 --> 00:18:11.858
+Not necessarily.
+
+297
+00:18:11.858 --> 00:18:15.604
+In backprop, the gradient for a bottom-layer weight is a long
+
+298
+00:18:15.604 --> 00:18:18.187
+chain of derivatives multiplied together.
+
+299
+00:18:18.467 --> 00:18:22.738
+If even one factor is close to 0, the whole product is close to
+
+300
+00:18:22.738 --> 00:18:25.179
+0 and the bottom layers can't learn.
+
+301
+00:18:25.179 --> 00:18:27.393
+That's the vanishing gradient.
+
+302
+00:18:27.667 --> 00:18:32.189
+One number the slide doesn't give: the sigmoid's derivative is
+
+303
+00:18:32.189 --> 00:18:36.858
+at most 0.25, so ten layers of it multiply to less than one in a
+
+304
+00:18:36.858 --> 00:18:37.505
+million.
+
+305
+00:18:38.267 --> 00:18:41.503
+The slide draws four activation functions:
+
+306
+00:18:41.503 --> 00:18:45.279
+hard limiter, piecewise linear, sigmoid and tanh.
+
+307
+00:18:45.279 --> 00:18:49.847
+All of them go flat at both ends, where the derivative is about
+
+308
+00:18:49.847 --> 00:18:50.049
+0.
+
+309
+00:18:50.300 --> 00:18:53.599
+ReLU's derivative is always 1 on the positive side,
+
+310
+00:18:53.599 --> 00:18:56.898
+so it's easy to compute and preserves the gradient;
+
+311
+00:18:56.898 --> 00:19:01.037
+on the negative side it's 0, which is why it's called one-sided.
+
+312
+00:19:01.037 --> 00:19:04.760
+Variants like GELU keep a little gradient on the negative side
+
+313
+00:19:04.760 --> 00:19:05.058
+too.
+
+314
+00:19:05.833 --> 00:19:09.943
+ResNet adds a shortcut: a straight path around two weight
+
+315
+00:19:09.943 --> 00:19:14.413
+layers, so the output becomes the residual F computed by those
+
+316
+00:19:14.413 --> 00:19:17.063
+two layers, plus the input x itself.
+
+317
+00:19:17.333 --> 00:19:20.106
+The slide's experiment: on CIFAR-10,
+
+318
+00:19:20.106 --> 00:19:24.495
+a plain 56-layer network has higher training error than a
+
+319
+00:19:24.495 --> 00:19:25.496
+20-layer one.
+
+320
+00:19:25.496 --> 00:19:28.646
+Since it's training error, it isn't overfitting;
+
+321
+00:19:28.646 --> 00:19:31.059
+the network just can't be optimized.
+
+322
+00:19:31.333 --> 00:19:32.233
+Why does it help?
+
+323
+00:19:32.233 --> 00:19:36.394
+The derivative of the output with respect to the input x is the
+
+324
+00:19:36.394 --> 00:19:40.211
+derivative of the residual F, plus the identity matrix I.
+
+325
+00:19:40.467 --> 00:19:44.653
+Even if F's gradient vanishes, the I path carries the gradient
+
+326
+00:19:44.653 --> 00:19:48.367
+back unchanged, so the network can keep getting deeper.
+
+327
+00:19:48.367 --> 00:19:51.193
+The slide saves this explanation for later.
+
+328
+00:19:53.967 --> 00:19:58.329
+Batch normalization standardizes the input to any layer.
+
+329
+00:19:58.329 --> 00:20:02.005
+Take a mini-batch of B examples, each d-dimensional.
+
+330
+00:20:02.267 --> 00:20:06.439
+For each dimension separately, compute the batch's mean and
+
+331
+00:20:06.439 --> 00:20:09.969
+variance; both results are d-dimensional vectors.
+
+332
+00:20:10.233 --> 00:20:12.615
+Subtract the mean from each example,
+
+333
+00:20:12.615 --> 00:20:16.583
+then divide by the square root of the variance plus epsilon.
+
+334
+00:20:16.583 --> 00:20:19.447
+Epsilon keeps us from dividing by zero.
+
+335
+00:20:20.200 --> 00:20:24.812
+BatchNorm2d then multiplies by gamma and adds beta.
+
+336
+00:20:24.812 --> 00:20:28.453
+These two are learnable parameters that let the network choose
+
+337
+00:20:28.453 --> 00:20:29.918
+its own scale and shift.
+
+338
+00:20:30.700 --> 00:20:35.384
+Parameters: one gamma and one beta per dimension,
+
+339
+00:20:35.384 --> 00:20:38.825
+2d in total, or 2C for a conv layer.
+
+340
+00:20:38.825 --> 00:20:42.675
+The compute is proportional to batch size times dimension.
+
+341
+00:20:42.675 --> 00:20:46.275
+At test time, use the running mean and variance.
+
+342
+00:20:46.275 --> 00:20:48.480
+These three points aren't on the slide;
+
+343
+00:20:48.480 --> 00:20:50.018
+they're standard practice.
+
+344
+00:20:50.300 --> 00:20:52.685
+The slide warns: BN works very well,
+
+345
+00:20:52.685 --> 00:20:56.529
+but there's no consensus on why, and it can sometimes make
+
+346
+00:20:56.529 --> 00:20:57.787
+gradients unstable.
+
+347
+00:20:57.787 --> 00:21:00.787
+The figure on the left shows four kinds of norm;
+
+348
+00:21:00.787 --> 00:21:03.906
+they differ only in which axes they average over.
+
+349
+00:21:06.667 --> 00:21:11.099
+The slides end by showing model sizes growing exponentially over
+
+350
+00:21:11.099 --> 00:21:11.792
+the years.
+
+351
+00:21:11.792 --> 00:21:15.693
+Knowing how to count parameters and compute lets you estimate
+
+352
+00:21:15.693 --> 00:21:17.345
+memory and training time.
+
+353
+00:21:18.100 --> 00:21:21.326
+Both past finals tested fully connected networks,
+
+354
+00:21:21.326 --> 00:21:23.762
+so let's derive the general formulas.
+
+355
+00:21:23.762 --> 00:21:27.872
+We'll write n l for the number of neurons in layer l;
+
+356
+00:21:27.872 --> 00:21:29.570
+layer 0 is the input.
+
+357
+00:21:29.833 --> 00:21:33.308
+Layer l's weight matrix is this layer's neuron count by the
+
+358
+00:21:33.308 --> 00:21:36.958
+previous layer's, which is exactly the number of edges between
+
+359
+00:21:36.958 --> 00:21:39.608
+them, plus one bias per neuron in this layer.
+
+360
+00:21:39.608 --> 00:21:42.263
+Sum over all layers to get the total.
+
+361
+00:21:42.533 --> 00:21:46.678
+Forward: each layer multiplies the previous layer's output by
+
+362
+00:21:46.678 --> 00:21:49.735
+its weight matrix and adds the bias to get z,
+
+363
+00:21:49.735 --> 00:21:53.667
+then applies the activation to get this layer's output a.
+
+364
+00:21:53.933 --> 00:21:57.617
+Each layer's matrix-vector product takes this layer's neuron
+
+365
+00:21:57.617 --> 00:22:01.424
+count times the previous layer's, and the activation only this
+
+366
+00:22:01.424 --> 00:22:02.283
+layer's count.
+
+367
+00:22:02.283 --> 00:22:06.968
+Per example, sum over the layers, which is the same order as the
+
+368
+00:22:06.968 --> 00:22:10.467
+parameter count; for N examples, multiply by N.
+
+369
+00:22:10.733 --> 00:22:14.103
+During forward, store each layer's z and a;
+
+370
+00:22:14.103 --> 00:22:16.035
+backward will need them.
+
+371
+00:22:16.800 --> 00:22:21.390
+Backward: delta l is the gradient of the loss with respect to
+
+372
+00:22:21.390 --> 00:22:24.526
+layer l's z, passed back from the output.
+
+373
+00:22:24.800 --> 00:22:28.844
+First formula: the gradient of layer l's weights is the outer
+
+374
+00:22:28.844 --> 00:22:32.955
+product of this layer's delta with the previous layer's output
+
+375
+00:22:32.955 --> 00:22:33.150
+a.
+
+376
+00:22:33.433 --> 00:22:37.272
+Second formula: to pass delta back, first multiply by the
+
+377
+00:22:37.272 --> 00:22:39.965
+transpose of this layer's weight matrix,
+
+378
+00:22:39.965 --> 00:22:43.919
+then multiply element-wise by the activation's derivative.
+
+379
+00:22:44.200 --> 00:22:46.967
+ReLU's derivative is an indicator function;
+
+380
+00:22:46.967 --> 00:22:49.928
+the sigmoid's derivative is a times 1 minus a,
+
+381
+00:22:49.928 --> 00:22:52.502
+using the values stored during forward.
+
+382
+00:22:52.767 --> 00:22:56.395
+Each layer's outer product and its multiply by the weight
+
+383
+00:22:56.395 --> 00:23:00.468
+transpose both take this layer's neuron count times the previous
+
+384
+00:23:00.468 --> 00:23:03.651
+layer's, so backward is the same order as forward,
+
+385
+00:23:03.651 --> 00:23:04.597
+about 2 times.
+
+386
+00:23:25.767 --> 00:23:30.343
+(a): the input is d-dimensional, the first layer has n1 neurons,
+
+387
+00:23:30.343 --> 00:23:32.917
+the second n2, and the output has 1.
+
+388
+00:23:32.917 --> 00:23:36.541
+The parameters are each layer's weights and biases.
+
+389
+00:23:36.800 --> 00:23:41.784
+The first layer has n1 times d weights plus n1 biases;
+
+390
+00:23:41.784 --> 00:23:47.691
+the second has n2 times n1 plus n2; the last has n2 weights plus
+
+391
+00:23:47.691 --> 00:23:48.390
+1 bias.
+
+392
+00:23:48.667 --> 00:23:54.552
+The total is d plus 1, times n1; plus n1 plus 1,
+
+393
+00:23:54.552 --> 00:23:57.617
+times n2; plus n2 plus 1.
+
+394
+00:23:57.617 --> 00:24:03.229
+That is on the order of d times n1 plus n1 times n2.
+
+395
+00:24:03.229 --> 00:24:06.449
+The activation functions have no parameters.
+
+396
+00:24:07.200 --> 00:24:12.450
+(b) Inference: the first layer multiplies the input x by W1,
+
+397
+00:24:12.450 --> 00:24:17.525
+adds b1, and applies ReLU; the second multiplies a1 by W2,
+
+398
+00:24:17.525 --> 00:24:22.950
+adds b2, and applies ReLU; finally, take the dot product of w3
+
+399
+00:24:22.950 --> 00:24:28.200
+with a2, add b3, and apply the sigmoid to get the prediction
+
+400
+00:24:28.200 --> 00:24:28.774
+y-hat.
+
+401
+00:24:29.033 --> 00:24:34.018
+The cost: three matrix-vector products of n1 times d,
+
+402
+00:24:34.018 --> 00:24:39.004
+n2 times n1, and n2 operations, plus the activations,
+
+403
+00:24:39.004 --> 00:24:44.271
+for a total on the order of d times n1 plus n1 times n2.
+
+404
+00:24:44.271 --> 00:24:46.479
+Store z and a along the way.
+
+405
+00:24:46.733 --> 00:24:49.321
+Backprop runs from the output backward.
+
+406
+00:24:49.321 --> 00:24:53.475
+The output layer's delta 3 is the derivative of the loss with
+
+407
+00:24:53.475 --> 00:24:56.812
+respect to y-hat, times the sigmoid's derivative,
+
+408
+00:24:56.812 --> 00:24:59.196
+which is y-hat times 1 minus y-hat.
+
+409
+00:24:59.196 --> 00:25:03.464
+The gradient for w3 is delta 3 times a2,
+
+410
+00:25:03.464 --> 00:25:06.627
+and for b3 it's just delta 3.
+
+411
+00:25:06.900 --> 00:25:10.742
+The second layer's delta 2 is w3 times delta 3,
+
+412
+00:25:10.742 --> 00:25:14.421
+multiplied element-wise by ReLU's derivative,
+
+413
+00:25:14.421 --> 00:25:17.037
+which is 1 where z2 is positive.
+
+414
+00:25:17.037 --> 00:25:21.587
+W2's gradient is the outer product of delta 2 with a1.
+
+415
+00:25:21.587 --> 00:25:23.554
+Delta 1 works the same way.
+
+416
+00:25:23.833 --> 00:25:27.878
+The question asks you to explain how each term is computed:
+
+417
+00:25:27.878 --> 00:25:30.963
+the sigmoid derivative uses the stored y-hat;
+
+418
+00:25:30.963 --> 00:25:33.911
+ReLU's derivative is an indicator function;
+
+419
+00:25:33.911 --> 00:25:38.093
+the derivative of z with respect to W is the previous layer's
+
+420
+00:25:38.093 --> 00:25:40.561
+activation, hence the outer product;
+
+421
+00:25:40.561 --> 00:25:43.509
+the derivative of z with respect to a is W,
+
+422
+00:25:43.509 --> 00:25:45.771
+hence multiplying by W transpose.
+
+423
+00:25:45.771 --> 00:25:48.719
+The cost is the same order as forward.
+
+424
+00:25:49.500 --> 00:25:52.620
+On the exam: list the parameters and sum them,
+
+425
+00:25:52.620 --> 00:25:55.400
+write the forward formulas plus the cost,
+
+426
+00:25:55.400 --> 00:25:59.602
+and for backprop write the delta recursion and the gradients.
+
+427
+00:26:23.267 --> 00:26:28.583
+The architecture is 3, 2, 3, 3, 1, all sigmoid,
+
+428
+00:26:28.583 --> 00:26:30.279
+with no biases.
+
+429
+00:26:30.279 --> 00:26:34.833
+Parameters: 6 plus 6 plus 9 plus 3, 24 in total.
+
+430
+00:26:35.100 --> 00:26:37.604
+(a) Forward: start from the input x;
+
+431
+00:26:37.604 --> 00:26:41.985
+each layer multiplies the previous layer's output by its weight
+
+432
+00:26:41.985 --> 00:26:45.810
+matrix and applies the sigmoid; layer 4's output is the
+
+433
+00:26:45.810 --> 00:26:46.642
+prediction.
+
+434
+00:26:46.900 --> 00:26:51.480
+Each layer costs this layer's neuron count times the previous
+
+435
+00:26:51.480 --> 00:26:54.634
+layer's; one example sums the four layers,
+
+436
+00:26:54.634 --> 00:26:57.712
+which here is exactly 24 multiplications.
+
+437
+00:26:57.712 --> 00:27:01.946
+The loss sums over all examples, so multiply by N.
+
+438
+00:27:02.600 --> 00:27:07.133
+(b) Backward: the output layer's delta 4 is the derivative of
+
+439
+00:27:07.133 --> 00:27:11.814
+the loss with respect to y-hat, times the sigmoid's derivative,
+
+440
+00:27:11.814 --> 00:27:13.300
+a4 times 1 minus a4.
+
+441
+00:27:13.300 --> 00:27:18.047
+For squared error, that loss derivative is 2 times y-hat minus
+
+442
+00:27:18.047 --> 00:27:18.270
+y.
+
+443
+00:27:18.533 --> 00:27:22.778
+For each layer: the weight gradient is the outer product of this
+
+444
+00:27:22.778 --> 00:27:25.895
+layer's delta with the previous layer's output;
+
+445
+00:27:25.895 --> 00:27:30.007
+the delta one layer back is the weight matrix transposed times
+
+446
+00:27:30.007 --> 00:27:34.252
+this delta, multiplied element-wise by the sigmoid's derivative,
+
+447
+00:27:34.252 --> 00:27:35.499
+a times 1 minus a.
+
+448
+00:27:35.767 --> 00:27:40.011
+Each layer does one outer product and one multiply by the weight
+
+449
+00:27:40.011 --> 00:27:43.459
+transpose, so backward is the same order as forward;
+
+450
+00:27:43.459 --> 00:27:46.037
+for the whole data set, multiply by N.
+
+451
+00:27:46.800 --> 00:27:50.814
+On the exam: for forward, write the loop and the cost;
+
+452
+00:27:50.814 --> 00:27:53.713
+for backward, write the starting delta,
+
+453
+00:27:53.713 --> 00:27:56.590
+the two recursions and the complexity.
+
+454
+00:28:05.300 --> 00:28:09.126
+The exam is closed-book, so memorize these eight points,
+
+455
+00:28:09.126 --> 00:28:11.175
+especially the three formulas.
+
+456
+00:28:11.175 --> 00:28:13.892
+Next chapter: autoencoders and VAEs,
+
+457
+00:28:13.892 --> 00:28:18.722
+which compress an image into a few numbers and then generate new
+
+458
+00:28:18.722 --> 00:28:19.314
+images.

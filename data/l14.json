@@ -1,0 +1,70 @@
+{
+ "title": "CNNs: Parameters and Compute",
+ "duration": 1701.02,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 65.42,
+   "title": "1. Why not a fully connected layer?"
+  },
+  {
+   "t": 156.52,
+   "title": "2. Conv layer: filter dot products"
+  },
+  {
+   "t": 253.15,
+   "title": "3. Output size: padding and stride"
+  },
+  {
+   "t": 422.88,
+   "title": "4. Parameters and compute"
+  },
+  {
+   "t": 572.32,
+   "title": "5. Pooling layers"
+  },
+  {
+   "t": 649.42,
+   "title": "6. Filters are learned"
+  },
+  {
+   "t": 700.52,
+   "title": "7. Full CNN: params, memory, compute"
+  },
+  {
+   "t": 869.08,
+   "title": "Exercise · Predicted Q2 · CNN size, params, MACs"
+  },
+  {
+   "t": 981.05,
+   "title": "8. AlexNet and VGG: the power of 3×3"
+  },
+  {
+   "t": 1086.18,
+   "title": "9. Vanishing gradients, ReLU, ResNet"
+  },
+  {
+   "t": 1191.42,
+   "title": "10. Batch Normalization"
+  },
+  {
+   "t": 1264.12,
+   "title": "11. MLP params, forward and backward"
+  },
+  {
+   "t": 1385.32,
+   "title": "Exercise · 2024 Final Q2(a)(b)"
+  },
+  {
+   "t": 1562.82,
+   "title": "Exercise · 2025 Final Q4(a)(b)"
+  },
+  {
+   "t": 1679.32,
+   "title": "Key takeaways"
+  }
+ ]
+}

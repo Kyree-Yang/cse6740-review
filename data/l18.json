@@ -1,0 +1,54 @@
+{
+ "title": "RNN 与 LSTM",
+ "duration": 990.58,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 36.35,
+   "title": "1. Sequence data"
+  },
+  {
+   "t": 110.58,
+   "title": "2. The recurrence"
+  },
+  {
+   "t": 231.88,
+   "title": "3. Shared weights and cost"
+  },
+  {
+   "t": 319.85,
+   "title": "Exercise · 2025 Final Q6(a), RNN half"
+  },
+  {
+   "t": 413.48,
+   "title": "4. Backprop through time"
+  },
+  {
+   "t": 462.12,
+   "title": "5. Vanishing and exploding gradients"
+  },
+  {
+   "t": 575.82,
+   "title": "6. LSTM: gates and a cell state"
+  },
+  {
+   "t": 718.62,
+   "title": "7. Why LSTM gradients flow"
+  },
+  {
+   "t": 801.45,
+   "title": "Exercise · Predicted Q5"
+  },
+  {
+   "t": 896.48,
+   "title": "8. GRU and other cells"
+  },
+  {
+   "t": 973.22,
+   "title": "Key takeaways"
+  }
+ ]
+}

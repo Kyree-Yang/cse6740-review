@@ -1,0 +1,62 @@
+{
+ "title": "Bias-Variance Tradeoff",
+ "duration": 1166.32,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 34.8,
+   "title": "1. Training error vs. true error"
+  },
+  {
+   "t": 112.2,
+   "title": "2. Bias-variance decomposition"
+  },
+  {
+   "t": 250.8,
+   "title": "3. Proof: add and subtract, twice"
+  },
+  {
+   "t": 324.63,
+   "title": "4. The U-curve: underfitting & overfitting"
+  },
+  {
+   "t": 448.03,
+   "title": "Exercise · 2024 Final Q1(a)"
+  },
+  {
+   "t": 522.7,
+   "title": "Exercise · 2024 Final Q1(b)"
+  },
+  {
+   "t": 620.37,
+   "title": "5. Fighting overfitting: 3 methods, 4 principles"
+  },
+  {
+   "t": 651.97,
+   "title": "6. Method 1: Regularization"
+  },
+  {
+   "t": 797.63,
+   "title": "Exercise · 2025 Final Q4(c)"
+  },
+  {
+   "t": 898.8,
+   "title": "7. Method 2: Cross-validation"
+  },
+  {
+   "t": 976.67,
+   "title": "8. Method 3: Early stopping"
+  },
+  {
+   "t": 1067.38,
+   "title": "Exercise · Predicted Q1"
+  },
+  {
+   "t": 1149.32,
+   "title": "Key takeaways"
+  }
+ ]
+}

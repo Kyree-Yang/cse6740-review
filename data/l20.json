@@ -1,0 +1,62 @@
+{
+ "title": "LLM 训练与微调：KV cache、LoRA",
+ "duration": 1184.63,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 43.23,
+   "title": "1. Pretraining: predict the next token"
+  },
+  {
+   "t": 176.2,
+   "title": "2. Generating text"
+  },
+  {
+   "t": 239.87,
+   "title": "3. What does a sequence cost?"
+  },
+  {
+   "t": 341.3,
+   "title": "4. The training bill"
+  },
+  {
+   "t": 430.93,
+   "title": "5. LoRA: a low-rank change"
+  },
+  {
+   "t": 555.67,
+   "title": "6. What LoRA costs"
+  },
+  {
+   "t": 687.27,
+   "title": "Exercise · Predicted Q7 (LoRA)"
+  },
+  {
+   "t": 788.5,
+   "title": "7. Quantization"
+  },
+  {
+   "t": 849.87,
+   "title": "8. KV cache"
+  },
+  {
+   "t": 963.8,
+   "title": "Exercise · 2025 Final Q6(b)"
+  },
+  {
+   "t": 1068.53,
+   "title": "Exercise · Predicted Q8 (KV cache)"
+  },
+  {
+   "t": 1143.37,
+   "title": "9. Supervised fine-tuning"
+  },
+  {
+   "t": 1165.97,
+   "title": "Key takeaways"
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "title": "Diffusion I: Adding Noise and DDPM",
+ "duration": 1401.17,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 66.5,
+   "title": "1. From VAE to diffusion"
+  },
+  {
+   "t": 198.5,
+   "title": "2. One noising step: why the square roots?"
+  },
+  {
+   "t": 327.07,
+   "title": "3. The forward process, formally"
+  },
+  {
+   "t": 416.47,
+   "title": "4. Closed form: jump to any t in one step"
+  },
+  {
+   "t": 650.23,
+   "title": "Exercise · Practice exam Q4(a)(b)"
+  },
+  {
+   "t": 781.53,
+   "title": "5. Noise scheduler: how to choose β"
+  },
+  {
+   "t": 931.03,
+   "title": "6. Denoising: why the reverse is hard"
+  },
+  {
+   "t": 1078.0,
+   "title": "7. Noise model and training (Algorithm 1)"
+  },
+  {
+   "t": 1218.9,
+   "title": "8. Sampling (Algorithm 2) and training demos"
+  },
+  {
+   "t": 1383.17,
+   "title": "Key takeaways"
+  }
+ ]
+}

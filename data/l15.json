@@ -1,0 +1,70 @@
+{
+ "title": "Autoencoders and VAE",
+ "duration": 1433.93,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 48.6,
+   "title": "1. Generative models: a distribution you can sample"
+  },
+  {
+   "t": 145.53,
+   "title": "2. Autoencoder: compress, then rebuild"
+  },
+  {
+   "t": 220.2,
+   "title": "3. PCA is the simplest autoencoder"
+  },
+  {
+   "t": 342.8,
+   "title": "4. Upsampling: transpose convolution"
+  },
+  {
+   "t": 453.93,
+   "title": "5. The AE's weak spot: noise in the latent"
+  },
+  {
+   "t": 503.67,
+   "title": "6. VAE: each point becomes a distribution"
+  },
+  {
+   "t": 581.13,
+   "title": "7. Why the decoder needs noise too"
+  },
+  {
+   "t": 655.97,
+   "title": "8. ELBO: a lower bound via Jensen"
+  },
+  {
+   "t": 790.9,
+   "title": "9. Slide questions: MSE and closed-form KL"
+  },
+  {
+   "t": 962.28,
+   "title": "Exercise · Practice exam Q3(a)(b)"
+  },
+  {
+   "t": 1077.95,
+   "title": "10. PyTorch code and one training step"
+  },
+  {
+   "t": 1151.88,
+   "title": "11. Reparameterization trick"
+  },
+  {
+   "t": 1242.47,
+   "title": "Exercise · Practice exam Q3(c)"
+  },
+  {
+   "t": 1310.93,
+   "title": "12. Uses: generation, interpolation, CVAE"
+  },
+  {
+   "t": 1413.5,
+   "title": "Key takeaways"
+  }
+ ]
+}

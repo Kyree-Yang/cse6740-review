@@ -1,0 +1,62 @@
+{
+ "title": "Diffusion II：训练、采样与计算量",
+ "duration": 975.67,
+ "markers": [
+  {
+   "t": 0.0,
+   "title": "Intro"
+  },
+  {
+   "t": 38.9,
+   "title": "1. Recap: the DDPM recipe"
+  },
+  {
+   "t": 80.53,
+   "title": "2. Max likelihood, but not by backprop"
+  },
+  {
+   "t": 179.1,
+   "title": "3. An upper bound via Jensen"
+  },
+  {
+   "t": 237.6,
+   "title": "4. Factorize, flip, telescope"
+  },
+  {
+   "t": 355.63,
+   "title": "5. Each step is a Gaussian KL"
+  },
+  {
+   "t": 518.53,
+   "title": "6. Diffusion as a hierarchical VAE"
+  },
+  {
+   "t": 566.7,
+   "title": "7. The noise network"
+  },
+  {
+   "t": 649.13,
+   "title": "8. Training cost per iteration"
+  },
+  {
+   "t": 702.4,
+   "title": "Exercise · Predicted Q4(c)"
+  },
+  {
+   "t": 773.47,
+   "title": "9. Sampling cost: T steps in a row"
+  },
+  {
+   "t": 849.03,
+   "title": "Exercise · Predicted Q4(d)"
+  },
+  {
+   "t": 913.03,
+   "title": "10. Uses, and VAE vs diffusion"
+  },
+  {
+   "t": 960.93,
+   "title": "Key takeaways"
+  }
+ ]
+}
